@@ -1,3 +1,4 @@
+import sys
 from collections.abc import Mapping
 from re import split as re_split
 from typing import Any
@@ -5,15 +6,23 @@ from typing import Any
 from yarl import URL
 
 
+def debugger_is_active() -> bool:
+    """Return if the debugger is currently active"""
+    return hasattr(sys, "gettrace") and sys.gettrace() is not None
+
+
 def is_digit(value: str) -> bool:
+    """Return if the value contains all digits from 0-9"""
     return all((v in "0123456789") for v in value) if value else False
 
 
 def is_numeric(value: str) -> bool:
+    """Return if the value contains positive numeric string"""
     return all((v in "0123456789.") for v in value) if value else False
 
 
 def clean_string(value: str) -> str:
+    """Return a clean printable string"""
     return "".join(c if c.isprintable() else " " for c in value).strip()
 
 

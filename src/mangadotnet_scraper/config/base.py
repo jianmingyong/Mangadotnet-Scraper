@@ -5,24 +5,12 @@ from typing import Any
 
 class Config(ABC):
     @property
-    def mangadotnet_username(self) -> str | None:
-        return self.get_config("mangadotnet_username")
+    def mangadot_user_token(self) -> str | None:
+        return self.get_config("mangadot_user_token")
 
-    @property
-    def mangadotnet_password(self) -> str | None:
-        return self.get_config("mangadotnet_password")
-
-    @property
-    def mangadotnet_otp(self) -> str | None:
-        return self.get_config("mangadotnet_otp")
-
-    @property
-    def mangadotnet_user_session(self) -> str | None:
-        return self.get_config("mangadotnet_user_session", str | None)
-
-    @mangadotnet_user_session.setter
-    def mangadotnet_user_session(self, value: str | None) -> None:
-        self.set_config("mangadotnet_user_session", value)
+    @mangadot_user_token.setter
+    def mangadot_user_token(self, value: str | None) -> str | None:
+        return self.set_config("mangadot_user_token", value)
 
     @property
     def fetch_concurrency(self) -> int:

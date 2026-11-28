@@ -1,4 +1,5 @@
 import logging
+import sys
 from asyncio import Semaphore, TaskGroup, sleep
 from collections.abc import Mapping, MutableMapping, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -40,7 +41,7 @@ from mangadotnet_scraper.data.providers import CySqliteData
 from mangadotnet_scraper.mangabaka_api import MangaBakaApi
 from mangadotnet_scraper.mangadot_api import (
     MangaDotApi,
-    MangaDotLoginRequestHandler,
+    MangaDotProfile,
     MangaDotTusUploadMetadata,
 )
 from mangadotnet_scraper.network import HttpResponseError
@@ -54,38 +55,6 @@ from mangadotnet_scraper.sources import (
 )
 from mangadotnet_scraper.sources.providers import *
 from mangadotnet_scraper.utilities import is_digit, is_numeric
-
-
-class LoginHandler(MangaDotLoginRequestHandler):
-    _progress: Final[Progress]
-
-    def __init__(self, progress: Progress) -> None:
-        self._progress = progress
-
-    @override
-    async def request_credentials(self) -> tuple[str | None, str | None]:
-        self._progress.stop()
-
-        username = await questionary.text(
-            "Please enter MangaDot Username:"
-        ).ask_async()
-
-        password = await questionary.password(
-            "Please enter MangaDot Password:"
-        ).ask_async()
-
-        return username, password
-
-    @override
-    async def request_otp(self) -> str | None:
-        self._progress.stop()
-
-        otp = await questionary.text(
-            "Please enter MangaDot OTP (6 digits):",
-            validate=lambda x: len(x) == 6 and is_digit(x),
-        ).ask_async()
-
-        return otp
 
 
 class App(AbstractAsyncContextManager):
@@ -123,7 +92,7 @@ class App(AbstractAsyncContextManager):
         await self.mangadot_api.close()
 
     async def run(self) -> None:
-        get_console().rule("MangaDotNet Scraper and Uploader")
+        get_console().rule("MangaDot Scraper and Uploader")
 
         self.config.load()
         self.data.initialize()
@@ -131,25 +100,39 @@ class App(AbstractAsyncContextManager):
 
         with Progress(
             SpinnerColumn(),
-            TextColumn("Checking MangaDotNet Account"),
+            TextColumn("Checking MangaDot Account"),
             transient=True,
         ) as progress:
             progress.add_task("", total=None)
 
             while True:
                 try:
-                    await self.mangadot_api.get_user_profile()
+                    profile = await self.mangadot_api.get_user_profile()
                     break
-                except HttpResponseError:
-                    # User not logged in.
-                    if not await self.mangadot_api.login(
-                        LoginHandler(progress)
-                    ):
-                        continue
+                except HttpResponseError as error:
+                    if error.status == 401:
+                        # User not logged in.
+                        progress.stop()
+                        get_console().print(
+                            "For more info about MangaDot token, visit: https://mangadot.net/settings/upload-tokens"
+                        )
+                        token: str | None = await questionary.password(
+                            "Please enter your MangaDot token:",
+                            validate=lambda x: len(cast(str, x)) > 0,
+                        ).ask_async()
 
-                    progress.start()
+                        if token is None or len(token) == 0:
+                            sys.exit(1)
+                        else:
+                            self.config.mangadot_user_token = token
+                            continue
+                    else:
+                        get_console().print(
+                            "MangaDot is currently offline or api is currently broken."
+                        )
+                        sys.exit(1)
 
-        await self.show_main_menu()
+        await self.show_main_menu(profile)
 
     def generate_choices(self, text: str | None = None) -> Sequence[Choice]:
         return [
@@ -162,7 +145,7 @@ class App(AbstractAsyncContextManager):
             for source in self.sources.get_enabled_sources()
         ]
 
-    async def show_main_menu(self) -> None:
+    async def show_main_menu(self, profile: MangaDotProfile) -> None:
         while True:
             selection = await questionary.select(
                 "What would you like to do?",

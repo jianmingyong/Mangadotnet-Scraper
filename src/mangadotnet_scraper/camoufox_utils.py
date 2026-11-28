@@ -8,6 +8,7 @@ from camoufox import AsyncCamoufox
 from playwright.async_api import Browser as PlaywrightBrowser
 from playwright.async_api import (
     BrowserContext,
+    Error,
     Page,
     Response,
 )
@@ -18,10 +19,22 @@ from playwright_captcha.utils.camoufox_add_init_script.add_init_script import (
 
 
 class Browser(AbstractAsyncContextManager):
-    _browser: PlaywrightBrowser
-    _browser_context: BrowserContext
+    _is_initialized: bool
 
-    user_agent: str
+    _browser: PlaywrightBrowser | None
+    _browser_context: BrowserContext | None
+
+    _user_agent: str | None
+
+    def __init__(self) -> None:
+        self._is_initialized = False
+        self._browser = None
+        self._browser_context = None
+        self._user_agent = None
+
+    @property
+    def user_agent(self) -> str | None:
+        return self._user_agent
 
     @override
     async def __aenter__(self) -> Self:
@@ -34,14 +47,22 @@ class Browser(AbstractAsyncContextManager):
 
     async def initialize(self) -> None:
         self._browser = cast(PlaywrightBrowser, await create_browser().start())
-        self._browser_context = await self.new_context()
+        self._browser_context = await self._browser.new_context()
 
         async with await self._browser_context.new_page() as page:
-            self.user_agent = await page.evaluate("navigator.userAgent")
+            self._user_agent = await page.evaluate("navigator.userAgent")
+
+        self._is_initialized = True
 
     async def close(self) -> None:
-        await self._browser_context.close()
-        await self._browser.close()
+        try:
+            if self._browser_context is not None:
+                await self._browser_context.close()
+        except Error:
+            pass
+        finally:
+            if self._browser is not None:
+                await self._browser.close()
 
     async def new_context(
         self,
@@ -49,18 +70,23 @@ class Browser(AbstractAsyncContextManager):
         base_url: str | None = None,
         **kwargs,
     ) -> BrowserContext:
+        if not self._is_initialized:
+            await self.initialize()
+
+        assert self._browser is not None
+
         return await self._browser.new_context(
             user_agent=user_agent, base_url=base_url, **kwargs
         )
 
     async def get_shared_context(self) -> BrowserContext:
-        if self._browser_context.is_closed():
+        if self._browser_context is None or self._browser_context.is_closed():
             self._browser_context = await self.new_context()
 
         return self._browser_context
 
     async def get_shared_context_page(self) -> Page:
-        if self._browser_context.is_closed():
+        if self._browser_context is None or self._browser_context.is_closed():
             self._browser_context = await self.new_context()
 
         return await self._browser_context.new_page()

@@ -218,7 +218,9 @@ class CloudflareMiddleware(Middleware):
     async def __call__(
         self, request: ClientRequest, handler: ClientHandlerType
     ) -> ClientResponse:
-        self._user_agent = request.headers.get(USER_AGENT)
+        self._user_agent = request.headers.get(
+            USER_AGENT, self._browser.user_agent
+        )
         assert self._user_agent is not None
 
         async def update_and_request() -> ClientResponse:

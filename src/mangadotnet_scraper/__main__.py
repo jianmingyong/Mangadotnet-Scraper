@@ -1,3 +1,5 @@
-from mangadotnet_scraper import initialize
+import sys
 
-initialize()
+from mangadotnet_scraper import main
+
+sys.exit(main())

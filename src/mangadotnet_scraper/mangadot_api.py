@@ -1,8 +1,5 @@
-import asyncio
 import json
-import logging
-from abc import ABC, abstractmethod
-from asyncio import create_task, sleep, wait
+from asyncio import sleep
 from base64 import b64encode
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -18,7 +15,6 @@ from typing import (
     ReadOnly,
     Self,
     TypedDict,
-    cast,
     override,
 )
 
@@ -28,20 +24,10 @@ from aiohttp import (
     ClientResponse,
     FormData,
 )
-from playwright.async_api import (
-    ElementHandle,
-    Error,
-    TimeoutError,
-)
-from playwright.async_api import (
-    Response as PlaywrightResponse,
-)
-from playwright_captcha import ClickSolver, FrameworkType
+from aiohttp.hdrs import AUTHORIZATION
 
 from mangadotnet_scraper.camoufox_utils import (
     Browser,
-    solve_cloudflare_captcha_interstitial,
-    solve_cloudflare_captcha_turnstile,
 )
 from mangadotnet_scraper.config import Config
 from mangadotnet_scraper.network import (
@@ -70,7 +56,6 @@ class MangaDotProfile(TypedDict):
 
 
 class MangaDotProfileData(TypedDict):
-    id: ReadOnly[str]
     username: ReadOnly[str]
     email: ReadOnly[str]
 
@@ -264,45 +249,25 @@ class MangaDotUploadedMangaListPagination(TypedDict):
     total_pages: ReadOnly[int]
 
 
-class MangaDotLoginRequestHandler(ABC):
-    @abstractmethod
-    async def request_credentials(self) -> tuple[str | None, str | None]: ...
-
-    @abstractmethod
-    async def request_otp(self) -> str | None: ...
-
-
 class MangaDotLoginMiddleware(Middleware):
-    _AUTHENTICATION_COOKIE = "ory_kratos_session"
-
     _config: Final[Config]
 
-    def __init__(
-        self,
-        config: Config,
-    ) -> None:
+    def __init__(self, config: Config) -> None:
         self._config = config
-
-    @property
-    def user_session_cookie(self) -> str | None:
-        return self._config.mangadotnet_user_session
 
     async def __call__(
         self, request: ClientRequest, handler: ClientHandlerType
     ) -> ClientResponse:
-        async def update_cookies_and_request() -> ClientResponse:
-            if self.user_session_cookie is not None:
-                request.update_cookies(
-                    {self._AUTHENTICATION_COOKIE: self.user_session_cookie}
-                )
-            return await handler(request)
+        if self._config.mangadot_user_token is not None:
+            request.update_headers(
+                {AUTHORIZATION: f"Bearer {self._config.mangadot_user_token}"}
+            )
 
-        return await update_cookies_and_request()
+        return await handler(request)
 
 
 class MangaDotApi(AbstractAsyncContextManager):
     _BASE_URL = "https://mangadot.net"
-    _AUTHENTICATION_COOKIE = "ory_kratos_session"
     _TUS_VERSION = "1.0.0"
     _TUS_MAX_UPLOAD_SIZE = 900 * 1024 * 1024
 
@@ -317,7 +282,6 @@ class MangaDotApi(AbstractAsyncContextManager):
     ]
 
     _config: Final[Config]
-    _browser: Final[Browser]
     _client: Final[HttpClient]
 
     @staticmethod
@@ -345,7 +309,6 @@ class MangaDotApi(AbstractAsyncContextManager):
 
     def __init__(self, config: Config, browser: Browser) -> None:
         self._config = config
-        self._browser = browser
         self._client = create_http_client(
             browser,
             self._BASE_URL,
@@ -369,194 +332,8 @@ class MangaDotApi(AbstractAsyncContextManager):
     async def close(self) -> None:
         await self._client.close()
 
-    async def login(self, handler: MangaDotLoginRequestHandler) -> bool:
-        try:
-            async with (
-                await self._browser.get_shared_context_page() as page,
-                ClickSolver(
-                    framework=FrameworkType.CAMOUFOX, page=page
-                ) as solver,
-            ):
-                response = cast(
-                    PlaywrightResponse,
-                    await page.goto(f"{self._BASE_URL}/login"),
-                )
-
-                if not await solve_cloudflare_captcha_interstitial(
-                    solver, page, response
-                ):
-                    logging.getLogger(__name__).error(
-                        "Failed to solve cloudflare captcha"
-                    )
-                    return False
-
-                # Prevent ads from redirecting this page.
-                await page.evaluate(
-                    "localStorage.setItem('lastPopAt', Date.now());"
-                )
-
-                while True:
-                    username_element = page.locator("#identifier")
-                    password_element = page.locator("#password")
-
-                    try:
-                        await username_element.wait_for(
-                            timeout=5000, state="attached"
-                        )
-                        await password_element.wait_for(
-                            timeout=5000, state="attached"
-                        )
-                    except TimeoutError:
-                        logging.getLogger(__name__).error(
-                            "Unable to find username/password field"
-                        )
-                        return False
-
-                    (
-                        username,
-                        password,
-                    ) = await handler.request_credentials()
-
-                    if username is None or password is None:
-                        return False
-
-                    try:
-                        await username_element.fill(username, timeout=5000)
-                        await password_element.fill(password, timeout=5000)
-                    except TimeoutError:
-                        logging.getLogger(__name__).error(
-                            "Unable to find username/password field"
-                        )
-                        return False
-
-                    if not await solve_cloudflare_captcha_turnstile(
-                        solver,
-                        page,
-                        'form > button[type="submit"][class~="bg-[var(--primary)]"]:not(:disabled)',
-                    ):
-                        logging.getLogger(__name__).error(
-                            "Failed to solve cloudflare captcha"
-                        )
-                        return False
-
-                    submit_button = page.get_by_text("Log in", exact=True)
-
-                    if await submit_button.count() == 0:
-                        logging.getLogger(__name__).error(
-                            "Log in button not found"
-                        )
-                        return False
-
-                    await submit_button.click()
-
-                    async def check_for_alert() -> None:
-                        alert = page.locator('div[role="alert"]')
-
-                        while await alert.count() == 0:
-                            await sleep(1)
-
-                    async def check_for_logged_in() -> None:
-                        username_element = page.locator("#identifier")
-
-                        while await username_element.count() > 0:
-                            await sleep(1)
-
-                    task = create_task(check_for_alert())
-                    task2 = create_task(check_for_logged_in())
-
-                    await wait(
-                        [task, task2], return_when=asyncio.FIRST_COMPLETED
-                    )
-
-                    if task.done():
-                        task2.cancel()
-                        await page.reload()
-                        continue
-
-                    if task2.done():
-                        task.cancel()
-                        break
-
-                while True:
-                    second_factor_header = page.get_by_text(
-                        "Confirm your second factor"
-                    )
-
-                    if await second_factor_header.count() >= 1:
-                        otp = await handler.request_otp()
-
-                        if otp is None:
-                            return False
-
-                        input = cast(
-                            ElementHandle,
-                            await page.wait_for_selector(
-                                "#aal2-totp", strict=True
-                            ),
-                        )
-
-                        await input.fill(otp)
-
-                        submit_button = page.get_by_text("Verify", exact=True)
-
-                        if await submit_button.count() == 0:
-                            logging.getLogger(__name__).error(
-                                "Verify button not found"
-                            )
-                            return False
-
-                        await submit_button.click()
-
-                        async def check_for_alert() -> None:
-                            alert = page.locator('div[role="alert"]')
-
-                            while await alert.count() == 0:
-                                await sleep(1)
-
-                        async def check_for_logged_in() -> None:
-                            locator = page.locator("#aal2-totp")
-
-                            while await locator.count() > 0:
-                                await sleep(1)
-
-                        task = create_task(check_for_alert())
-                        task2 = create_task(check_for_logged_in())
-
-                        await wait(
-                            [task, task2], return_when=asyncio.FIRST_COMPLETED
-                        )
-
-                        if task.done():
-                            task2.cancel()
-                            continue
-
-                        if task2.done():
-                            task.cancel()
-                            break
-                    else:
-                        break
-
-                cookies = await page.context.cookies(self._BASE_URL)
-
-                for cookie in cookies:
-                    if cookie.get("name") == self._AUTHENTICATION_COOKIE:
-                        self._config.mangadotnet_user_session = cookie.get(
-                            "value"
-                        )
-                        return True
-
-                logging.getLogger(__name__).error(
-                    "Unable to find the authentication cookie"
-                )
-                return False
-        except Error:
-            logging.getLogger(__name__).exception(
-                "Failed to authenticate due to camoufox error"
-            )
-            return False
-
     async def logout(self) -> None:
-        self._config.mangadotnet_user_session = None
+        self._config.mangadot_user_token = None
 
     @retryable_client_method
     async def get_user_profile(self) -> MangaDotProfile:
