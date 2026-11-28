@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mangadotnet_scraper = "mangadotnet_scraper:initialize"
+mangadotnet_scraper = "mangadotnet_scraper:main"
 
 [dependency-groups]
 dev = [
