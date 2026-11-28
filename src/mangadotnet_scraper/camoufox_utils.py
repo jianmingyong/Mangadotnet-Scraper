@@ -2,7 +2,7 @@ import asyncio
 import sys
 from asyncio import create_task, sleep, wait
 from contextlib import AbstractAsyncContextManager
-from typing import Literal, Self, cast, override
+from typing import Final, Literal, Self, override
 
 from camoufox import AsyncCamoufox
 from playwright.async_api import Browser as PlaywrightBrowser
@@ -21,20 +21,20 @@ from playwright_captcha.utils.camoufox_add_init_script.add_init_script import (
 class Browser(AbstractAsyncContextManager):
     _is_initialized: bool
 
-    _browser: PlaywrightBrowser | None
+    _browser: Final[PlaywrightBrowser]
     _browser_context: BrowserContext | None
 
     _user_agent: str | None
 
-    def __init__(self) -> None:
-        self._is_initialized = False
-        self._browser = None
-        self._browser_context = None
-        self._user_agent = None
-
     @property
     def user_agent(self) -> str | None:
         return self._user_agent
+
+    def __init__(self, browser: PlaywrightBrowser) -> None:
+        self._is_initialized = False
+        self._browser = browser
+        self._browser_context = None
+        self._user_agent = None
 
     @override
     async def __aenter__(self) -> Self:
@@ -46,7 +46,9 @@ class Browser(AbstractAsyncContextManager):
         await self.close()
 
     async def initialize(self) -> None:
-        self._browser = cast(PlaywrightBrowser, await create_browser().start())
+        if self._is_initialized:
+            return
+
         self._browser_context = await self._browser.new_context()
 
         async with await self._browser_context.new_page() as page:
@@ -61,8 +63,7 @@ class Browser(AbstractAsyncContextManager):
         except Error:
             pass
         finally:
-            if self._browser is not None:
-                await self._browser.close()
+            await self._browser.close()
 
     async def new_context(
         self,

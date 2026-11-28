@@ -29,20 +29,28 @@ class Config(ABC):
         return self.set_config("download_concurrency", value)
 
     @property
-    def download_max_retry(self) -> int:
-        return self.get_config("download_max_retry", 5)
-
-    @property
     def upload_concurrency(self) -> int:
         return self.get_config("upload_concurrency", 10)
+
+    @upload_concurrency.setter
+    def upload_concurrency(self, value: int) -> None:
+        return self.set_config("upload_concurrency", value)
 
     @property
     def upload_chunk_size(self) -> int:
         return self.get_config("upload_chunk_size", 4 * 1024 * 1024)
 
+    @upload_chunk_size.setter
+    def upload_chunk_size(self, value: int) -> None:
+        return self.set_config("upload_chunk_size", value)
+
     @property
     def upload_verify_duration(self) -> int:
         return self.get_config("upload_verify_duration", 60)
+
+    @upload_verify_duration.setter
+    def upload_verify_duration(self, value: int) -> None:
+        return self.set_config("upload_verify_duration", value)
 
     @property
     def enabled_sources(self) -> Sequence[str]:

@@ -35,9 +35,7 @@ from rich.rule import Rule
 
 from mangadotnet_scraper.camoufox_utils import Browser
 from mangadotnet_scraper.config import Config
-from mangadotnet_scraper.config.providers import JsonConfig
 from mangadotnet_scraper.data import Data, SourceEntry, SourceEntryChapter
-from mangadotnet_scraper.data.providers import CySqliteData
 from mangadotnet_scraper.mangabaka_api import MangaBakaApi
 from mangadotnet_scraper.mangadot_api import (
     MangaDotApi,
@@ -66,10 +64,10 @@ class App(AbstractAsyncContextManager):
     mangabaka_api: Final[MangaBakaApi]
     mangadot_api: Final[MangaDotApi]
 
-    def __init__(self) -> None:
-        self.config = JsonConfig()
-        self.data = CySqliteData()
-        self.browser = Browser()
+    def __init__(self, config: Config, data: Data, browser: Browser) -> None:
+        self.config = config
+        self.data = data
+        self.browser = browser
         self.sources = SourceProvider(self.config, self.browser)
 
         self.mangabaka_api = MangaBakaApi(self.browser)
@@ -84,20 +82,10 @@ class App(AbstractAsyncContextManager):
         await self.exit()
 
     async def exit(self) -> None:
-        self.config.save()
-        self.data.close()
-        await self.browser.close()
-
         await self.mangabaka_api.close()
         await self.mangadot_api.close()
 
     async def run(self) -> None:
-        get_console().rule("MangaDot Scraper and Uploader")
-
-        self.config.load()
-        self.data.initialize()
-        await self.browser.initialize()
-
         with Progress(
             SpinnerColumn(),
             TextColumn("Checking MangaDot Account"),

@@ -12,6 +12,8 @@ from mangadotnet_scraper.data.entities import Source, SourceEntry, TableVersion
 class CySqliteData(Data):
     database: Final[CySqliteDatabase]
 
+    _initialized: bool
+
     def __init__(self, database: str = "data.db") -> None:
         self.database = CySqliteDatabase(
             database,
@@ -20,9 +22,13 @@ class CySqliteData(Data):
                 "foreign_keys": 1,
             },
         )
+        self._initialized = False
 
     @override
     def initialize(self) -> None:
+        if self._initialized:
+            return
+
         self.database.connect()
         self.database.bind([TableVersion, Source, SourceEntry])
 
@@ -86,6 +92,8 @@ class CySqliteData(Data):
                         ["module", "module_manga", "module_chapter"]
                     )
                 ).execute()
+
+        self._initialized = True
 
     @override
     def close(self) -> None:

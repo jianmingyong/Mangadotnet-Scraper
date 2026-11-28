@@ -1,12 +1,22 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Literal
+from contextlib import AbstractContextManager
+from typing import TYPE_CHECKING, Literal, Self, override
 
 if TYPE_CHECKING:
     from .entities import SourceEntry
 
 
-class Data(ABC):
+class Data(AbstractContextManager):
+    @override
+    def __enter__(self) -> Self:
+        self.initialize()
+        return self
+
+    @override
+    def __exit__(self, *args) -> None:
+        self.close()
+
     def initialize(self) -> None:
         pass
 
@@ -44,4 +54,7 @@ class Data(ABC):
         """
 
     @abstractmethod
-    def update_source_entry(self, entry: SourceEntry) -> None: ...
+    def update_source_entry(self, entry: SourceEntry) -> None:
+        """
+        Update a source entry.
+        """
