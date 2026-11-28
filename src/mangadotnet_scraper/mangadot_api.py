@@ -259,7 +259,7 @@ class MangaDotLoginMiddleware(Middleware):
         self, request: ClientRequest, handler: ClientHandlerType
     ) -> ClientResponse:
         if self._config.mangadot_user_token is not None:
-            request.update_headers(
+            request.headers.update(
                 {AUTHORIZATION: f"Bearer {self._config.mangadot_user_token}"}
             )
 

@@ -77,5 +77,11 @@ def create_http_client(
     **kwargs,
 ) -> HttpClient:
     return AioHttpClient(
-        browser, base_url, user_agent, headers, cookies, limiter, **kwargs
+        browser,
+        base_url,
+        user_agent or browser.user_agent,
+        headers,
+        cookies,
+        limiter,
+        **kwargs,
     )
