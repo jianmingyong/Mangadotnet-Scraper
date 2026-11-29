@@ -697,6 +697,7 @@ class App(AbstractAsyncContextManager):
 
                             try:
                                 await self.mangabaka_api.get_series_by_id(id)
+                                entry.mangabaka_id = id
                             except HttpResponseError:
                                 logging.getLogger(__name__).error(
                                     "Unable to get mangabaka series"
