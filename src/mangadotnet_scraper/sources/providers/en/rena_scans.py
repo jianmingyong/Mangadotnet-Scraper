@@ -52,7 +52,6 @@ class RenaScansSourceProvider(BaseSourceProvider):
             version=1,
             languages=["en"],
             base_url="https://renascans.net",
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0",
             headers={"Sec-Fetch-Site": "same-origin"},
             **kwargs,
         )
