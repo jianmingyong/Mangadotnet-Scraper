@@ -1,9 +1,10 @@
 import logging
 import sys
 from asyncio import Semaphore, TaskGroup, sleep
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from io import BytesIO
+from operator import attrgetter
 from time import monotonic
 from typing import (
     Final,
@@ -1287,7 +1288,6 @@ class App(AbstractAsyncContextManager):
                     continue
 
                 for chapter in entry.chapters:
-                    chapter = SourceEntryChapter.from_dict(cast(Mapping, chapter))
                     if not chapter.skip_upload and not chapter.is_uploaded:
                         entries_to_upload.append(entry)
                         break
@@ -1700,7 +1700,7 @@ class App(AbstractAsyncContextManager):
     async def update_details(self, entry: SourceEntry, manga: Manga) -> None:
         entry.manga_id = manga.id
         entry.title = manga.title
-        entry.alt_titles = "\n".join(manga.alt_titles)
+        entry.alt_titles = manga.alt_titles
         entry.link = manga.link
 
     async def update_chapters(
@@ -1775,5 +1775,11 @@ class App(AbstractAsyncContextManager):
 
                 new_chapter.is_uploaded = found
                 new_chapters.append(new_chapter)
+
+        new_chapters.sort(
+            key=attrgetter(
+                "language", "group", "type", "volume_number", "chapter_number"
+            )
+        )
 
         entry.chapters = new_chapters

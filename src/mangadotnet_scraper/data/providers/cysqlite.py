@@ -182,9 +182,7 @@ class CySqliteData(Data):
             source_id=entry.source_id,
             manga_id=entry.manga_id,
             title=entry.title,
-            alt_titles=entry.alt_titles.splitlines()
-            if entry.alt_titles is not None
-            else [],
+            alt_titles=entry.alt_titles.splitlines() if entry.alt_titles else [],
             link=entry.link,
             mangabaka_id=entry.mangabaka_id,
             mangadot_id=entry.mangadot_id,
@@ -215,12 +213,14 @@ class CySqliteData(Data):
             .order_by(_order_by)
             .iterator()
         ):
+            entry: SourceEntryEntity
+
             yield SourceEntry(
                 rowid=entry.rowid,
                 source_id=entry.source_id,
                 manga_id=entry.manga_id,
                 title=entry.title,
-                alt_titles=entry.alt_titles,
+                alt_titles=entry.alt_titles.splitlines() if entry.alt_titles else [],
                 link=entry.link,
                 mangabaka_id=entry.mangabaka_id,
                 mangadot_id=entry.mangadot_id,
