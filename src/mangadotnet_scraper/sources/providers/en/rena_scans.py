@@ -52,14 +52,10 @@ class RenaScansSourceProvider(BaseSourceProvider):
             version=1,
             languages=["en"],
             base_url="https://renascans.net",
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0",
             headers={"Sec-Fetch-Site": "same-origin"},
             **kwargs,
         )
-
-    @override
-    async def _on_initialize(self) -> None:
-        if self.user_agent is None:
-            self.user_agent = self.browser.user_agent
 
     @override
     async def _on_get_manga_list(self) -> AsyncGenerator[Manga]:
