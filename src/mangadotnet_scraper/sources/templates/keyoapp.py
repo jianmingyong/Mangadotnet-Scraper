@@ -48,7 +48,7 @@ class KeyoAppLivewireTemplate(BaseSourceProvider):
     async def is_link_exist(self, link: str) -> bool:
         try:
             async with await self.client.head(link) as response:
-                response.raise_for_status()
+                await response.raise_for_status()
                 return True
         except HttpResponseError as error:
             if error.status == 404:
