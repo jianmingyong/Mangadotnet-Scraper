@@ -1,3 +1,4 @@
+import json
 from abc import abstractmethod
 from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager
@@ -15,8 +16,11 @@ class RequestInfo:
 class Response(AbstractAsyncContextManager):
     request: Final[RequestInfo]
     status: Final[int]
-    headers: Final[Mapping[str, str]]
     reason: Final[str | None]
+    headers: Final[Mapping[str, str]]
+
+    content_type: Final[str]
+    content_length: Final[int | None]
 
     @property
     def ok(self) -> bool:
@@ -31,13 +35,17 @@ class Response(AbstractAsyncContextManager):
         self,
         request: RequestInfo,
         status: int,
+        reason: str | None,
         headers: Mapping[str, str],
-        reason: str | None = None,
+        content_type: str,
+        content_length: int | None,
     ) -> None:
         self.request = request
         self.status = status
-        self.headers = headers
         self.reason = reason
+        self.headers = headers
+        self.content_type = content_type
+        self.content_length = content_length
 
     @override
     async def __aenter__(self) -> Self:
@@ -59,13 +67,18 @@ class Response(AbstractAsyncContextManager):
     @abstractmethod
     async def json(self, encoding: str | None = None) -> Any: ...
 
-    def raise_for_status(self) -> None:
+    async def raise_for_status(self) -> None:
         if not self.ok:
-            # reason should always be not None for a started response
             assert self.reason is not None
 
             raise HttpResponseError(
-                self.request, self.status, self.reason, self.headers
+                self.request,
+                self.status,
+                self.reason,
+                self.headers,
+                self.content_type,
+                self.content_length,
+                await self.read(),
             )
 
 
@@ -75,24 +88,37 @@ class HttpResponseError(Exception):
     message: Final[str]
     headers: Final[Mapping[str, str] | None]
 
+    content_type: Final[str]
+    content_length: Final[int | None]
+    body: Final[bytes]
+
     def __init__(
         self,
         request: RequestInfo,
         status: int,
         message: str,
-        headers: Mapping[str, str] | None = None,
-        *args,
-        **kwargs,
+        headers: Mapping[str, str] | None,
+        content_type: str,
+        content_length: int | None,
+        body: bytes,
     ) -> None:
-        super().__init__(*args, **kwargs)
-
         self.request = request
         self.status = status
         self.message = message
         self.headers = headers
+        self.content_type = content_type
+        self.content_length = content_length
+        self.body = body
+
+    def body_to_text(self) -> str:
+        return self.body.decode()
+
+    def body_to_json(self) -> Any:
+        body = self.body.strip()
+        return json.loads(body) if body is not None else None
 
     def __str__(self) -> str:
-        return f"{self.status}, message={self.message}, url={self.request.url}, headers={self.headers!r}"
+        return f"{self.status}, message={self.message!r}, url={self.request.url!r}"
 
     def __repr__(self) -> str:
         args = f"{self.request!r}"
@@ -105,6 +131,11 @@ class HttpResponseError(Exception):
 
         if self.headers is not None:
             args += f", headers={self.headers!r}"
+
+        args += f", content_type={self.content_type!r}"
+
+        if self.content_length is not None:
+            args += f", content_length={self.content_length!r}"
 
         return f"{type(self).__name__}({args})"
 

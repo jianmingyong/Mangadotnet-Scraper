@@ -201,9 +201,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         await self.close()
 
     @classmethod
-    def create_provider(
-        cls, config: Config, browser: Browser, **kwargs
-    ) -> Self:
+    def create_provider(cls, config: Config, browser: Browser, **kwargs) -> Self:
         if cls is BaseSourceProvider:
             raise ValueError("Cannot initialize base module.")
 
@@ -215,17 +213,11 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         self.base_url = self.settings.get("base_url", self.base_urls[0])
 
         if self.base_api_urls is not None:
-            self.base_api_url = self.base_api_urls[
-                self.base_urls.index(self.base_url)
-            ]
+            self.base_api_url = self.base_api_urls[self.base_urls.index(self.base_url)]
 
         await self._on_initialize()
 
-        base_url = (
-            self.base_api_url
-            if self.base_api_url is not None
-            else self.base_url
-        )
+        base_url = self.base_api_url if self.base_api_url is not None else self.base_url
 
         self.client = create_http_client(
             self.browser,
@@ -249,7 +241,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         self, url: str, params: Mapping[str, Any] | None = None, **kwargs
     ) -> str:
         async with await self.client.get(url, params, **kwargs) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.text()
 
     @final
@@ -258,7 +250,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         self, url: str, params: Mapping[str, Any] | None = None, **kwargs
     ) -> Any:
         async with await self.client.get(url, params, **kwargs) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @final
@@ -267,9 +259,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
             async for list in self._on_get_manga_list():
                 list.id = clean_string(list.id)
                 list.title = clean_string(list.title)
-                list.link = normalize_url(
-                    clean_string(list.link), self.base_url
-                )
+                list.link = normalize_url(clean_string(list.link), self.base_url)
                 yield list
         except Exception as error:
             raise SourceError("Error fetching manga list") from error
@@ -282,9 +272,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         need_chapters: bool = True,
     ) -> Manga:
         try:
-            result = await self._on_get_manga_update(
-                manga, need_details, need_chapters
-            )
+            result = await self._on_get_manga_update(manga, need_details, need_chapters)
 
             result.id = clean_string(result.id)
             result.title = clean_string(result.title)
@@ -337,7 +325,7 @@ class BaseSourceProvider(AbstractAsyncContextManager):
         async with await self.client.get(
             request.url, headers=request.headers, cookies=request.cookies
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.read()
 
     @final

@@ -106,10 +106,11 @@ class App(AbstractAsyncContextManager):
                         )
                         token: str | None = await questionary.password(
                             "Please enter your MangaDot token:",
-                            validate=lambda x: len(cast(str, x)) > 0,
+                            validate=lambda x: len(x) > 0,
                         ).ask_async()
 
                         if token is None or len(token) == 0:
+                            get_console().print("Invalid MangaDot token. Exiting...")
                             sys.exit(1)
                         else:
                             self.config.mangadot_user_token = token
@@ -135,6 +136,13 @@ class App(AbstractAsyncContextManager):
 
     async def show_main_menu(self, profile: MangaDotProfile) -> None:
         while True:
+            get_console().print(
+                f"User logged in as: {profile['profile']['username']}",
+                markup=False,
+                highlight=False,
+                emoji=False,
+            )
+
             selection = await questionary.select(
                 "What would you like to do?",
                 choices=[
@@ -168,9 +176,7 @@ class App(AbstractAsyncContextManager):
                             async with source:
                                 await self.fetch_source_listing(source)
                     else:
-                        async with self.sources.get_source(
-                            selection
-                        ) as source:
+                        async with self.sources.get_source(selection) as source:
                             await self.fetch_source_listing(source)
 
                 case 2:
@@ -191,9 +197,7 @@ class App(AbstractAsyncContextManager):
                             async with source:
                                 await self.fetch_source_listing_details(source)
                     else:
-                        async with self.sources.get_source(
-                            selection
-                        ) as source:
+                        async with self.sources.get_source(selection) as source:
                             await self.fetch_source_listing_details(source)
 
                 case 3:
@@ -212,16 +216,10 @@ class App(AbstractAsyncContextManager):
                     elif selection == -1:
                         for source in self.sources.get_enabled_sources():
                             async with source:
-                                await self.fetch_source_listing_details(
-                                    source, True
-                                )
+                                await self.fetch_source_listing_details(source, True)
                     else:
-                        async with self.sources.get_source(
-                            selection
-                        ) as source:
-                            await self.fetch_source_listing_details(
-                                source, True
-                            )
+                        async with self.sources.get_source(selection) as source:
+                            await self.fetch_source_listing_details(source, True)
 
                 case 4:
                     # Manual Source Editing
@@ -237,9 +235,7 @@ class App(AbstractAsyncContextManager):
                         if selection is None or selection == -1:
                             break
                         else:
-                            async with self.sources.get_source(
-                                selection
-                            ) as source:
+                            async with self.sources.get_source(selection) as source:
                                 await self.manual_source_editing(source)
 
                 case 5:
@@ -260,9 +256,7 @@ class App(AbstractAsyncContextManager):
                             async with source:
                                 await self.upload_chapters(source)
                     else:
-                        async with self.sources.get_source(
-                            selection
-                        ) as source:
+                        async with self.sources.get_source(selection) as source:
                             await self.upload_chapters(source)
 
                 case 6:
@@ -272,26 +266,43 @@ class App(AbstractAsyncContextManager):
                 case _:
                     break
 
-    async def fetch_source_listing(
-        self, source: SourceProviderInterface
-    ) -> None:
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("Fetching {task.description} Listing"),
+    async def fetch_source_listing(self, source: SourceProviderInterface) -> None:
+        header_progress = Progress(
+            TextColumn(
+                "Fetching {task.fields[source]} Listing ({task.fields[count]})",
+                markup=False,
+            )
+        )
+        current_progress = Progress(
+            SpinnerColumn(), TextColumn("{task.fields[entry]}", markup=False)
+        )
+
+        with Live(
+            Group(
+                Rule(),
+                header_progress,
+                Rule(),
+                current_progress,
+            ),
             transient=True,
-        ) as progress:
-            progress.add_task(source.name, total=None)
+        ):
+            header_progress_task = header_progress.add_task(
+                "", total=None, source=source.name, count=0
+            )
+            current_progress_task = current_progress.add_task(
+                "", total=None, entry="", visible=False
+            )
+            count = 0
+            new_entries = 0
 
             try:
-                new_entries = 0
-
                 async for manga in source.get_manga_list():
-                    progress.print(
-                        "Adding:",
-                        manga.title,
-                        markup=False,
-                        highlight=False,
+                    count += 1
+                    header_progress.update(header_progress_task, count=count)
+                    current_progress.update(
+                        current_progress_task, entry=manga.title, visible=True
                     )
+
                     result = self.data.add_source_entry(
                         source.source_id, manga.id, manga.title, manga.link
                     )
@@ -310,14 +321,14 @@ class App(AbstractAsyncContextManager):
                             manga.title,
                         )
 
-                progress.print(
-                    f"Done fetching {source.name} Listing. New Entries: {new_entries}",
+                get_console().print(
+                    f"Done fetching {source.name} Listing. Total Entries: {count} New Entries: {new_entries}",
                     markup=False,
                     highlight=False,
                 )
             except SourceError:
-                progress.print(
-                    f"Error fetching {source.name} Listing",
+                get_console().print(
+                    f"Error fetching {source.name} Listing.",
                     markup=False,
                     highlight=False,
                 )
@@ -344,9 +355,7 @@ class App(AbstractAsyncContextManager):
             transient=True,
         ):
             listing = list(
-                self.data.get_source_entries(
-                    source.source_id, order_by="title"
-                )
+                self.data.get_source_entries(source.source_id, order_by="title")
             )
 
             total_progress_task_id = total_progress.add_task(
@@ -423,17 +432,11 @@ class App(AbstractAsyncContextManager):
             try:
                 async with TaskGroup() as group:
                     for source_entry in listing:
-                        group.create_task(
-                            fetch_manga_detail_task(source_entry)
-                        )
+                        group.create_task(fetch_manga_detail_task(source_entry))
 
-                total_progress.print(
-                    f"Done fetching {source.name} Listing Details"
-                )
+                total_progress.print(f"Done fetching {source.name} Listing Details")
             except* Exception:
-                total_progress.print(
-                    f"Error fetching {source.name} Listing Details"
-                )
+                total_progress.print(f"Error fetching {source.name} Listing Details")
                 logging.getLogger().exception(
                     f"Error fetching {source.name} Listing Details"
                 )
@@ -458,8 +461,7 @@ class App(AbstractAsyncContextManager):
                             Choice(
                                 source.name,
                                 source_id,
-                                checked=source_id
-                                in self.config.enabled_sources,
+                                checked=source_id in self.config.enabled_sources,
                                 description=f"{source.name} | Languages: {', '.join(source.languages)} | Version: {source.version}",
                             )
                         )
@@ -478,14 +480,10 @@ class App(AbstractAsyncContextManager):
                 case _:
                     break
 
-    async def manual_source_editing(
-        self, source: SourceProviderInterface
-    ) -> None:
+    async def manual_source_editing(self, source: SourceProviderInterface) -> None:
         async def show_initial_menu() -> None:
             while True:
-                entries = list(
-                    self.data.get_source_entries(source.source_id, "title")
-                )
+                entries = list(self.data.get_source_entries(source.source_id, "title"))
 
                 choices = [
                     Choice(
@@ -521,10 +519,10 @@ class App(AbstractAsyncContextManager):
                 print("Title:", entry.title)
                 print("Alt Titles:")
 
-                if entry.alt_titles is None:
+                if len(entry.alt_titles) == 0:
                     print("== No alt titles available ==")
                 else:
-                    for item in entry.alt_titles.splitlines():
+                    for item in entry.alt_titles:
                         print(item)
 
                 print("Link:", entry.link)
@@ -548,8 +546,6 @@ class App(AbstractAsyncContextManager):
                 chapters_uploaded = 0
 
                 for chapter in entry.chapters:
-                    chapter = SourceEntryChapter.from_dict(chapter)
-
                     if chapter.is_uploaded:
                         chapters_uploaded += 1
 
@@ -629,9 +625,7 @@ class App(AbstractAsyncContextManager):
                 case 1:
                     with Progress(
                         SpinnerColumn(),
-                        TextColumn(
-                            "Fetching {task.fields[task]}", markup=False
-                        ),
+                        TextColumn("Fetching {task.fields[task]}", markup=False),
                         transient=True,
                     ) as progress:
                         try:
@@ -642,31 +636,33 @@ class App(AbstractAsyncContextManager):
                             titles = [entry.title]
 
                             if entry.alt_titles is not None:
-                                titles.extend(entry.alt_titles.splitlines())
+                                titles.extend(entry.alt_titles)
 
                             entry.mangabaka_id = (
-                                await self.mangabaka_api.get_id_by_title(
-                                    titles
-                                )
+                                await self.mangabaka_api.get_id_by_title(titles)
                             )
 
                             progress.update(task, task="MangaDot Entry")
 
-                            entry.mangadot_id = (
-                                await self.mangadot_api.get_id_by_title(titles)
+                            entry.mangadot_id = await self.mangadot_api.get_id_by_title(
+                                titles
                             )
 
                             if (
                                 entry.mangadot_id is None
                                 and entry.mangabaka_id is not None
                             ):
-                                entry.mangadot_id = await self.mangadot_api.get_id_from_mangabaka_id(
-                                    entry.mangabaka_id
+                                entry.mangadot_id = (
+                                    await self.mangadot_api.get_id_from_mangabaka_id(
+                                        entry.mangabaka_id
+                                    )
                                 )
 
                                 if entry.mangadot_id is None:
-                                    entry.mangadot_id = await self.mangadot_api.create_from_mangabaka(
-                                        entry.mangabaka_id
+                                    entry.mangadot_id = (
+                                        await self.mangadot_api.create_from_mangabaka(
+                                            entry.mangabaka_id
+                                        )
                                     )
                         except HttpResponseError:
                             logging.getLogger(__name__).error("Mapping error")
@@ -686,9 +682,7 @@ class App(AbstractAsyncContextManager):
 
                         with Progress(
                             SpinnerColumn(),
-                            TextColumn(
-                                "Fetching {task.fields[task]}", markup=False
-                            ),
+                            TextColumn("Fetching {task.fields[task]}", markup=False),
                             transient=True,
                         ) as progress:
                             task = progress.add_task(
@@ -707,13 +701,15 @@ class App(AbstractAsyncContextManager):
                             progress.update(task, task="MangaDot Entry")
 
                             try:
-                                entry.mangadot_id = await self.mangadot_api.get_id_from_mangabaka_id(
-                                    id
+                                entry.mangadot_id = (
+                                    await self.mangadot_api.get_id_from_mangabaka_id(id)
                                 )
 
                                 if entry.mangadot_id is None:
-                                    entry.mangadot_id = await self.mangadot_api.create_from_mangabaka(
-                                        id
+                                    entry.mangadot_id = (
+                                        await self.mangadot_api.create_from_mangabaka(
+                                            id
+                                        )
                                     )
                             except HttpResponseError:
                                 logging.getLogger(__name__).error(
@@ -739,9 +735,7 @@ class App(AbstractAsyncContextManager):
 
                         with Progress(
                             SpinnerColumn(),
-                            TextColumn(
-                                "Fetching {task.fields[task]}", markup=False
-                            ),
+                            TextColumn("Fetching {task.fields[task]}", markup=False),
                             transient=True,
                         ) as progress:
                             task = progress.add_task(
@@ -784,10 +778,7 @@ class App(AbstractAsyncContextManager):
                     logging.getLogger(__name__).error("Unable to update entry")
 
         async def show_update_chapter_menu(entry: SourceEntry) -> None:
-            chapters = [
-                SourceEntryChapter.from_dict(chapter)
-                for chapter in entry.chapters
-            ]
+            chapters = entry.chapters
 
             while True:
                 choices = [
@@ -809,9 +800,7 @@ class App(AbstractAsyncContextManager):
                 ).ask_async()
 
                 if selection is None or selection == -1:
-                    entry.chapters = [
-                        chapter.to_dict() for chapter in chapters
-                    ]
+                    entry.chapters = chapters
                     self.data.update_source_entry(entry)
                     break
                 else:
@@ -825,21 +814,15 @@ class App(AbstractAsyncContextManager):
                 print(
                     f"Language: {chapter.language} [Override: {chapter.override_language}]"
                 )
-                print(
-                    f"Group: {chapter.group} [Override: {chapter.override_group}]"
-                )
-                print(
-                    f"Type: {chapter.type} [Override: {chapter.override_type}]"
-                )
+                print(f"Group: {chapter.group} [Override: {chapter.override_group}]")
+                print(f"Type: {chapter.type} [Override: {chapter.override_type}]")
                 print(
                     f"Volume Number: {chapter.volume_number} [Override: {chapter.override_volume_number}]"
                 )
                 print(
                     f"Chapter Number: {chapter.chapter_number} [Override: {chapter.override_chapter_number}]"
                 )
-                print(
-                    f"Title: {chapter.title} [Override: {chapter.override_title}]"
-                )
+                print(f"Title: {chapter.title} [Override: {chapter.override_title}]")
                 print("Link:", chapter.link)
                 print("Is Uploaded:", chapter.is_uploaded)
                 print("Skip Upload:", chapter.skip_upload)
@@ -865,8 +848,7 @@ class App(AbstractAsyncContextManager):
                         selection = await questionary.text(
                             "Enter New Volume Number:",
                             default=str(
-                                chapter.override_volume_number
-                                or chapter.volume_number
+                                chapter.override_volume_number or chapter.volume_number
                             ),
                             validate=is_numeric,
                         ).ask_async()
@@ -984,9 +966,7 @@ class App(AbstractAsyncContextManager):
                             )
 
                             if len(pages) == 0:
-                                self.log_chapter_error(
-                                    "Fetch Failure", entry, chapter
-                                )
+                                self.log_chapter_error("Fetch Failure", entry, chapter)
                                 return
 
                             current_progress.update(
@@ -1012,10 +992,8 @@ class App(AbstractAsyncContextManager):
                                         image = await source.download_image(
                                             source.get_image_request(page)
                                         )
-                                        image = (
-                                            await source.process_page_image(
-                                                image, page
-                                            )
+                                        image = await source.process_page_image(
+                                            image, page
                                         )
 
                                         raw_image = Image.open(BytesIO(image))
@@ -1029,9 +1007,7 @@ class App(AbstractAsyncContextManager):
                                 try:
                                     async with TaskGroup() as group:
                                         for page in pages:
-                                            group.create_task(
-                                                download_image_task(page)
-                                            )
+                                            group.create_task(download_image_task(page))
                                 except* Exception:  # noqa: BLE001
                                     has_error = True
 
@@ -1065,8 +1041,7 @@ class App(AbstractAsyncContextManager):
                                     ):
                                         group_id = group.get("id")
                                         group_id_cache[
-                                            chapter.override_group
-                                            or chapter.group
+                                            chapter.override_group or chapter.group
                                         ] = group_id
                                         break
 
@@ -1084,27 +1059,22 @@ class App(AbstractAsyncContextManager):
                             )
 
                             try:
-                                location = (
-                                    await self.mangadot_api.prepare_upload(
-                                        zip_file_size,
-                                        MangaDotTusUploadMetadata(
-                                            cast(int, entry.mangadot_id),
-                                            chapter.override_chapter_number
-                                            or chapter.chapter_number,
-                                            chapter.override_volume_number
-                                            or chapter.volume_number,
-                                            chapter.override_language
-                                            or chapter.language,
-                                            chapter.override_title
-                                            or chapter.title,
-                                            [group_id],
-                                            None,
-                                            chapter.override_type
-                                            or chapter.type,
-                                            None,
-                                            False,
-                                        ),
-                                    )
+                                location = await self.mangadot_api.prepare_upload(
+                                    zip_file_size,
+                                    MangaDotTusUploadMetadata(
+                                        cast(int, entry.mangadot_id),
+                                        chapter.override_chapter_number
+                                        or chapter.chapter_number,
+                                        chapter.override_volume_number
+                                        or chapter.volume_number,
+                                        chapter.override_language or chapter.language,
+                                        chapter.override_title or chapter.title,
+                                        [group_id],
+                                        None,
+                                        chapter.override_type or chapter.type,
+                                        None,
+                                        False,
+                                    ),
                                 )
 
                                 def callable_progress(current: int) -> None:
@@ -1115,9 +1085,7 @@ class App(AbstractAsyncContextManager):
                                     )
 
                                 current_progress.start_task(task_id)
-                                current_progress.update(
-                                    task_id, status="Uploading"
-                                )
+                                current_progress.update(task_id, status="Uploading")
 
                                 success = await self.mangadot_api.upload_file(
                                     location, zip_buffer, callable_progress
@@ -1137,8 +1105,10 @@ class App(AbstractAsyncContextManager):
                                 start_check = monotonic()
 
                                 while True:
-                                    uploaded_mangas = await self.mangadot_api.get_uploaded_manga(
-                                        cast(int, entry.mangadot_id)
+                                    uploaded_mangas = (
+                                        await self.mangadot_api.get_uploaded_manga(
+                                            cast(int, entry.mangadot_id)
+                                        )
                                     )
 
                                     for uploaded_manga in uploaded_mangas.get(
@@ -1151,8 +1121,7 @@ class App(AbstractAsyncContextManager):
                                             continue
 
                                         if uploaded_manga.get("type") != (
-                                            chapter.override_type
-                                            or chapter.type
+                                            chapter.override_type or chapter.type
                                         ):
                                             continue
 
@@ -1176,12 +1145,9 @@ class App(AbstractAsyncContextManager):
                                         ):
                                             continue
 
-                                        for group in uploaded_manga.get(
-                                            "groups", []
-                                        ):
+                                        for group in uploaded_manga.get("groups", []):
                                             if group.get("name") == (
-                                                chapter.override_group
-                                                or chapter.group
+                                                chapter.override_group or chapter.group
                                             ):
                                                 found = True
                                                 break
@@ -1201,10 +1167,7 @@ class App(AbstractAsyncContextManager):
                                         status=f"Verify Upload ({duration:.0f}s)",
                                     )
 
-                                    if (
-                                        duration
-                                        > self.config.upload_verify_duration
-                                    ):
+                                    if duration > self.config.upload_verify_duration:
                                         break
 
                                 if found:
@@ -1227,9 +1190,7 @@ class App(AbstractAsyncContextManager):
                                 else:
                                     raise
                         except Exception:  # noqa: BLE001
-                            self.log_chapter_exception(
-                                "Upload Failure", entry, chapter
-                            )
+                            self.log_chapter_exception("Upload Failure", entry, chapter)
                         finally:
                             current_progress.remove_task(task_id)
 
@@ -1245,7 +1206,6 @@ class App(AbstractAsyncContextManager):
                     chapters_to_upload = []
 
                     for chapter in entry.chapters:
-                        chapter = SourceEntryChapter.from_dict(chapter)
                         chapters.append(chapter)
 
                         if chapter.skip_upload or chapter.is_uploaded:
@@ -1264,8 +1224,7 @@ class App(AbstractAsyncContextManager):
                         if (
                             chapter.type == "volume"
                             and (
-                                chapter.override_volume_number
-                                or chapter.volume_number
+                                chapter.override_volume_number or chapter.volume_number
                             )
                             is None
                         ):
@@ -1279,11 +1238,9 @@ class App(AbstractAsyncContextManager):
                     )
 
                     for chapter in chapters_to_upload:
-                        group.create_task(
-                            upload_task(upload_semaphore, entry, chapter)
-                        )
+                        group.create_task(upload_task(upload_semaphore, entry, chapter))
 
-                entry.chapters = [chapter.to_dict() for chapter in chapters]
+                entry.chapters = chapters
                 self.data.update_source_entry(entry)
 
         await show_initial_menu()
@@ -1300,9 +1257,7 @@ class App(AbstractAsyncContextManager):
 
         current_progress = Progress(
             SpinnerColumn(),
-            TextColumn(
-                "[{task.fields[chapter]}] {task.fields[status]}", markup=False
-            ),
+            TextColumn("[{task.fields[chapter]}] {task.fields[status]}", markup=False),
             BarColumn(),
             TaskProgressColumn(),
             DownloadColumn(),
@@ -1332,9 +1287,7 @@ class App(AbstractAsyncContextManager):
                     continue
 
                 for chapter in entry.chapters:
-                    chapter = SourceEntryChapter.from_dict(
-                        cast(Mapping, chapter)
-                    )
+                    chapter = SourceEntryChapter.from_dict(cast(Mapping, chapter))
                     if not chapter.skip_upload and not chapter.is_uploaded:
                         entries_to_upload.append(entry)
                         break
@@ -1375,9 +1328,7 @@ class App(AbstractAsyncContextManager):
                             )
 
                             if len(pages) == 0:
-                                self.log_chapter_error(
-                                    "Fetch Failure", entry, chapter
-                                )
+                                self.log_chapter_error("Fetch Failure", entry, chapter)
                                 return
 
                             current_progress.update(
@@ -1403,10 +1354,8 @@ class App(AbstractAsyncContextManager):
                                         image = await source.download_image(
                                             source.get_image_request(page)
                                         )
-                                        image = (
-                                            await source.process_page_image(
-                                                image, page
-                                            )
+                                        image = await source.process_page_image(
+                                            image, page
                                         )
 
                                         raw_image = Image.open(BytesIO(image))
@@ -1420,9 +1369,7 @@ class App(AbstractAsyncContextManager):
                                 try:
                                     async with TaskGroup() as group:
                                         for page in pages:
-                                            group.create_task(
-                                                download_image_task(page)
-                                            )
+                                            group.create_task(download_image_task(page))
                                 except* Exception:  # noqa: BLE001
                                     has_error = True
 
@@ -1456,8 +1403,7 @@ class App(AbstractAsyncContextManager):
                                     ):
                                         group_id = group.get("id")
                                         group_id_cache[
-                                            chapter.override_group
-                                            or chapter.group
+                                            chapter.override_group or chapter.group
                                         ] = group_id
                                         break
 
@@ -1475,27 +1421,22 @@ class App(AbstractAsyncContextManager):
                             )
 
                             try:
-                                location = (
-                                    await self.mangadot_api.prepare_upload(
-                                        zip_file_size,
-                                        MangaDotTusUploadMetadata(
-                                            cast(int, entry.mangadot_id),
-                                            chapter.override_chapter_number
-                                            or chapter.chapter_number,
-                                            chapter.override_volume_number
-                                            or chapter.volume_number,
-                                            chapter.override_language
-                                            or chapter.language,
-                                            chapter.override_title
-                                            or chapter.title,
-                                            [group_id],
-                                            None,
-                                            chapter.override_type
-                                            or chapter.type,
-                                            None,
-                                            False,
-                                        ),
-                                    )
+                                location = await self.mangadot_api.prepare_upload(
+                                    zip_file_size,
+                                    MangaDotTusUploadMetadata(
+                                        cast(int, entry.mangadot_id),
+                                        chapter.override_chapter_number
+                                        or chapter.chapter_number,
+                                        chapter.override_volume_number
+                                        or chapter.volume_number,
+                                        chapter.override_language or chapter.language,
+                                        chapter.override_title or chapter.title,
+                                        [group_id],
+                                        None,
+                                        chapter.override_type or chapter.type,
+                                        None,
+                                        False,
+                                    ),
                                 )
 
                                 def callable_progress(current: int) -> None:
@@ -1506,9 +1447,7 @@ class App(AbstractAsyncContextManager):
                                     )
 
                                 current_progress.start_task(task_id)
-                                current_progress.update(
-                                    task_id, status="Uploading"
-                                )
+                                current_progress.update(task_id, status="Uploading")
 
                                 success = await self.mangadot_api.upload_file(
                                     location, zip_buffer, callable_progress
@@ -1528,8 +1467,10 @@ class App(AbstractAsyncContextManager):
                                 start_check = monotonic()
 
                                 while True:
-                                    uploaded_mangas = await self.mangadot_api.get_uploaded_manga(
-                                        cast(int, entry.mangadot_id)
+                                    uploaded_mangas = (
+                                        await self.mangadot_api.get_uploaded_manga(
+                                            cast(int, entry.mangadot_id)
+                                        )
                                     )
 
                                     for uploaded_manga in uploaded_mangas.get(
@@ -1542,8 +1483,7 @@ class App(AbstractAsyncContextManager):
                                             continue
 
                                         if uploaded_manga.get("type") != (
-                                            chapter.override_type
-                                            or chapter.type
+                                            chapter.override_type or chapter.type
                                         ):
                                             continue
 
@@ -1567,12 +1507,9 @@ class App(AbstractAsyncContextManager):
                                         ):
                                             continue
 
-                                        for group in uploaded_manga.get(
-                                            "groups", []
-                                        ):
+                                        for group in uploaded_manga.get("groups", []):
                                             if group.get("name") == (
-                                                chapter.override_group
-                                                or chapter.group
+                                                chapter.override_group or chapter.group
                                             ):
                                                 found = True
                                                 break
@@ -1592,10 +1529,7 @@ class App(AbstractAsyncContextManager):
                                         status=f"Verify Upload ({duration:.0f}s)",
                                     )
 
-                                    if (
-                                        duration
-                                        > self.config.upload_verify_duration
-                                    ):
+                                    if duration > self.config.upload_verify_duration:
                                         break
 
                                 if found:
@@ -1618,9 +1552,7 @@ class App(AbstractAsyncContextManager):
                                 else:
                                     raise
                         except Exception:  # noqa: BLE001
-                            self.log_chapter_exception(
-                                "Upload Failure", entry, chapter
-                            )
+                            self.log_chapter_exception("Upload Failure", entry, chapter)
                         finally:
                             current_progress.remove_task(task_id)
 
@@ -1638,7 +1570,6 @@ class App(AbstractAsyncContextManager):
                     chapters_to_upload = []
 
                     for chapter in entry.chapters:
-                        chapter = SourceEntryChapter.from_dict(chapter)
                         chapters.append(chapter)
 
                         if chapter.skip_upload or chapter.is_uploaded:
@@ -1657,8 +1588,7 @@ class App(AbstractAsyncContextManager):
                         if (
                             chapter.type == "volume"
                             and (
-                                chapter.override_volume_number
-                                or chapter.volume_number
+                                chapter.override_volume_number or chapter.volume_number
                             )
                             is None
                         ):
@@ -1672,11 +1602,9 @@ class App(AbstractAsyncContextManager):
                     )
 
                     for chapter in chapters_to_upload:
-                        group.create_task(
-                            upload_task(upload_semaphore, entry, chapter)
-                        )
+                        group.create_task(upload_task(upload_semaphore, entry, chapter))
 
-                entry.chapters = [chapter.to_dict() for chapter in chapters]
+                entry.chapters = chapters
                 self.data.update_source_entry(entry)
 
                 total_progress.advance(total_progress_task)
@@ -1802,8 +1730,7 @@ class App(AbstractAsyncContextManager):
                     case "chapter":
                         for mangadotnet_chapter in mangadotnet_chapters:
                             if mangadotnet_chapter.get("language") != (
-                                new_chapter.override_language
-                                or new_chapter.language
+                                new_chapter.override_language or new_chapter.language
                             ):
                                 continue
 
@@ -1815,8 +1742,7 @@ class App(AbstractAsyncContextManager):
 
                             for group in mangadotnet_chapter.get("groups", []):
                                 if group.get("name") == (
-                                    new_chapter.override_group
-                                    or new_chapter.group
+                                    new_chapter.override_group or new_chapter.group
                                 ):
                                     found = True
                                     break
@@ -1827,8 +1753,7 @@ class App(AbstractAsyncContextManager):
                     case "volume":
                         for mangadotnet_volume in mangadotnet_volumes:
                             if mangadotnet_volume.get("language") != (
-                                new_chapter.override_language
-                                or new_chapter.language
+                                new_chapter.override_language or new_chapter.language
                             ):
                                 continue
 
@@ -1840,8 +1765,7 @@ class App(AbstractAsyncContextManager):
 
                             for group in mangadotnet_volume.get("groups", []):
                                 if group.get("name") == (
-                                    new_chapter.override_group
-                                    or new_chapter.group
+                                    new_chapter.override_group or new_chapter.group
                                 ):
                                     found = True
                                     break
@@ -1852,4 +1776,4 @@ class App(AbstractAsyncContextManager):
                 new_chapter.is_uploaded = found
                 new_chapters.append(new_chapter)
 
-        entry.chapters = [chapter.to_dict() for chapter in new_chapters]
+        entry.chapters = new_chapters

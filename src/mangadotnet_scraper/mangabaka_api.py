@@ -51,7 +51,7 @@ class MangaBakaApi(AbstractAsyncContextManager):
     @retryable_client_method
     async def get_series_by_id(self, id: int) -> MangaBakaEntry:
         async with await self._client.get(f"/v2/series/{id}") as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
@@ -65,7 +65,7 @@ class MangaBakaApi(AbstractAsyncContextManager):
                 "schema": "full",
             },
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
@@ -80,7 +80,7 @@ class MangaBakaApi(AbstractAsyncContextManager):
                 "schema": "full",
             },
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     async def get_id_by_title(self, titles: str | Iterable[str]) -> int | None:

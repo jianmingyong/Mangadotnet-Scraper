@@ -35,6 +35,8 @@ from mangadotnet_scraper.network.base import (
 )
 from mangadotnet_scraper.utilities import is_digit
 
+logger = logging.getLogger(__name__)
+
 
 class AioHttpClientResponse(Response):
     _response: Final[ClientResponse]
@@ -47,8 +49,10 @@ class AioHttpClientResponse(Response):
                 response.request_info.headers,
             ),
             response.status,
-            response.headers,
             response.reason,
+            response.headers,
+            response.content_type,
+            response.content_length,
         )
         self._response = response
 
@@ -69,9 +73,7 @@ class AioHttpClientResponse(Response):
     @override
     async def json(self, encoding: str | None = None) -> Any:
         try:
-            return await self._response.json(
-                encoding=encoding, content_type=None
-            )
+            return await self._response.json(encoding=encoding, content_type=None)
         except ClientPayloadError as error:
             raise OSError() from error
 
@@ -119,9 +121,9 @@ class ServerRateLimitMiddleware(Middleware):
         limit, reset = self._limits.get(request.url.path, (-1, -1))
 
         if limit <= 1 and reset > 0:
-            logging.getLogger(__name__).info(
+            logger.info(
                 "Request rate limited (%s) Retrying after %s seconds.",
-                str(request.request_info.url),
+                str(request.request_info.real_url),
                 reset,
             )
             await sleep(reset)
@@ -175,9 +177,7 @@ class CloudflareMiddleware(Middleware):
             async with (
                 await self._browser.new_context(self._user_agent) as context,
                 await context.new_page() as page,
-                ClickSolver(
-                    framework=FrameworkType.CAMOUFOX, page=page
-                ) as solver,
+                ClickSolver(framework=FrameworkType.CAMOUFOX, page=page) as solver,
             ):
                 response = await page.goto(url)
                 assert response is not None
@@ -185,9 +185,7 @@ class CloudflareMiddleware(Middleware):
                 if not await solve_cloudflare_captcha_interstitial(
                     solver, page, response
                 ):
-                    logging.getLogger(__name__).error(
-                        "Failed to solve cloudflare captcha"
-                    )
+                    logger.error("Failed to solve cloudflare captcha")
                     return None
 
                 cookies = await context.cookies(url)
@@ -201,7 +199,7 @@ class CloudflareMiddleware(Middleware):
                 if cookie_value is None:
                     return None
 
-            logging.getLogger(__name__).info(
+            logger.info(
                 "Cloudflare cookies obtained for user agent (%s): %s",
                 self._user_agent,
                 cookie_value,
@@ -209,18 +207,14 @@ class CloudflareMiddleware(Middleware):
 
             return cookie_value
         except Error:
-            logging.getLogger(__name__).exception(
-                "Failed to get cloudflare cookies due to camoufox error"
-            )
+            logger.exception("Failed to get cloudflare cookies due to camoufox error")
             return None
 
     @override
     async def __call__(
         self, request: ClientRequest, handler: ClientHandlerType
     ) -> ClientResponse:
-        self._user_agent = request.headers.get(
-            USER_AGENT, self._browser.user_agent
-        )
+        self._user_agent = request.headers.get(USER_AGENT, self._browser.user_agent)
         assert self._user_agent is not None
 
         async def update_and_request() -> ClientResponse:
@@ -236,22 +230,35 @@ class CloudflareMiddleware(Middleware):
         if response.headers.get("cf-mitigated") != "challenge":
             return response
 
-        async with self._lock:
-            response = await update_and_request()
+        if not self._lock.locked():
+            async with self._lock:
+                logger.info(
+                    "Response returned cloudflare challenge. Attempting to get cloudflare cookies."
+                )
 
-            if response.headers.get("cf-mitigated") != "challenge":
-                return response
+                data = await self.get_cloudflare_cookies(str(request.url))
 
-            logging.getLogger(__name__).info(
-                "Response returned cloudflare challenge. Attempting to get cloudflare cookies."
-            )
+                if data is not None:
+                    self._cookies.update({request.host: data})
 
-            data = await self.get_cloudflare_cookies(str(request.url))
+                return await update_and_request()
+        else:
+            async with self._lock:
+                response = await update_and_request()
 
-            if data is not None:
-                self._cookies.update({request.host: data})
+                if response.headers.get("cf-mitigated") != "challenge":
+                    return response
 
-            return await update_and_request()
+                logger.info(
+                    "Response returned cloudflare challenge. Attempting to get cloudflare cookies."
+                )
+
+                data = await self.get_cloudflare_cookies(str(request.url))
+
+                if data is not None:
+                    self._cookies.update({request.host: data})
+
+                return await update_and_request()
 
 
 class RateLimitedMiddleware(Middleware):
@@ -273,39 +280,69 @@ class RateLimitedMiddleware(Middleware):
         if response.status != self._TOO_MANY_REQUEST_STATUS_CODE:
             return response
 
-        async with self._lock:
-            response = await handler(request)
+        if not self._lock.locked():
+            async with self._lock:
+                retry_timer = response.headers.get(
+                    RETRY_AFTER,
+                    response.headers.get(
+                        X_RATELIMIT_RESET,
+                        response.headers.get("RateLimit-Reset"),
+                    ),
+                )
 
-            if response.status != self._TOO_MANY_REQUEST_STATUS_CODE:
-                return response
+                if retry_timer is not None and is_digit(retry_timer):
+                    retry_timer = int(retry_timer)
+                else:
+                    retry_timer = self._retry_wait_duration
 
-            retry_timer = response.headers.get(
-                RETRY_AFTER,
-                response.headers.get(
-                    X_RATELIMIT_RESET,
-                    response.headers.get("RateLimit-Reset"),
-                ),
-            )
+                current_time = int(time())
 
-            if retry_timer is not None and is_digit(retry_timer):
-                retry_timer = int(retry_timer)
-            else:
-                retry_timer = self._retry_wait_duration
+                if retry_timer > current_time:
+                    retry_timer -= current_time
 
-            current_time = int(time())
+                logger.info(
+                    "Request rate limited (%s) Retrying after %s seconds.",
+                    str(request.request_info.url),
+                    retry_timer,
+                )
 
-            if retry_timer > current_time:
-                retry_timer -= current_time
+                await sleep(retry_timer)
 
-            logging.getLogger(__name__).info(
-                "Request rate limited (%s) Retrying after %s seconds.",
-                str(request.request_info.url),
-                retry_timer,
-            )
+                return await handler(request)
+        else:
+            async with self._lock:
+                response = await handler(request)
 
-            await sleep(retry_timer)
+                if response.status != self._TOO_MANY_REQUEST_STATUS_CODE:
+                    return response
 
-            return await handler(request)
+                retry_timer = response.headers.get(
+                    RETRY_AFTER,
+                    response.headers.get(
+                        X_RATELIMIT_RESET,
+                        response.headers.get("RateLimit-Reset"),
+                    ),
+                )
+
+                if retry_timer is not None and is_digit(retry_timer):
+                    retry_timer = int(retry_timer)
+                else:
+                    retry_timer = self._retry_wait_duration
+
+                current_time = int(time())
+
+                if retry_timer > current_time:
+                    retry_timer -= current_time
+
+                logger.info(
+                    "Request rate limited (%s) Retrying after %s seconds.",
+                    str(request.request_info.url),
+                    retry_timer,
+                )
+
+                await sleep(retry_timer)
+
+                return await handler(request)
 
 
 class AioHttpClient(HttpClient):

@@ -52,6 +52,7 @@ class RenaScansSourceProvider(BaseSourceProvider):
             version=1,
             languages=["en"],
             base_url="https://renascans.net",
+            headers={"Sec-Fetch-Site": "same-origin"},
             **kwargs,
         )
 
@@ -73,7 +74,9 @@ class RenaScansSourceProvider(BaseSourceProvider):
                     "limit": 100,
                     "sort": "newest",
                 },
-                headers={"Referer": f"{self.base_url}/series"},
+                headers={
+                    "Referer": f"{self.base_url}/series",
+                },
             )
 
             if not isinstance(json, Sequence):
@@ -111,9 +114,7 @@ class RenaScansSourceProvider(BaseSourceProvider):
         )
 
         if need_details:
-            new_manga.title = dict_get_recursive(
-                json, "title", default=new_manga.title
-            )
+            new_manga.title = dict_get_recursive(json, "title", default=new_manga.title)
             new_manga.alt_titles = clean_alt_titles(
                 dict_get_recursive(json, "alt_titles")
             )
@@ -125,12 +126,8 @@ class RenaScansSourceProvider(BaseSourceProvider):
                 if dict_get_recursive(chapter, "is_locked", default=False):
                     continue
 
-                chapter_title: str | None = dict_get_recursive(
-                    chapter, "title"
-                )
-                number: float | None = dict_get_recursive(
-                    chapter, "chapter_number"
-                )
+                chapter_title: str | None = dict_get_recursive(chapter, "title")
+                number: float | None = dict_get_recursive(chapter, "chapter_number")
                 chapter_id: int | None = dict_get_recursive(chapter, "id")
 
                 if number is None or chapter_id is None:
@@ -154,18 +151,14 @@ class RenaScansSourceProvider(BaseSourceProvider):
         return new_manga
 
     @override
-    async def _on_get_page_list(
-        self, manga: Manga, chapter: Chapter
-    ) -> Sequence[Page]:
+    async def _on_get_page_list(self, manga: Manga, chapter: Chapter) -> Sequence[Page]:
         manga_pages = []
 
         json: MangaPageResponse = await self.get_json(
             f"/api/v1/chapters/{chapter.id}", headers={"Referer": chapter.link}
         )
 
-        for index, image in enumerate(
-            dict_get_recursive(json, "content", default=[])
-        ):
+        for index, image in enumerate(dict_get_recursive(json, "content", default=[])):
             manga_pages.append(
                 Page(
                     page=index,

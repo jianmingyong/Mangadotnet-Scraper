@@ -60,7 +60,6 @@ def main() -> int | str | None:
         "--fetch-concurrency",
         type=int,
         nargs="?",
-        default=12,
         help="Source(s) fetch concurrency (default: 12)",
     )
 
@@ -68,7 +67,6 @@ def main() -> int | str | None:
         "--download-concurrency",
         type=int,
         nargs="?",
-        default=12,
         help="Source(s) download concurrency (default: 12)",
     )
 
@@ -76,7 +74,6 @@ def main() -> int | str | None:
         "--upload-concurrency",
         type=int,
         nargs="?",
-        default=10,
         help="MangaDot upload concurrency (default: 10)",
     )
 
@@ -84,7 +81,6 @@ def main() -> int | str | None:
         "--upload-chunk-size",
         type=int,
         nargs="?",
-        default=4 * 1024 * 1024,
         help="MangaDot upload chunk size in bytes (default: 4MB)",
     )
 
@@ -92,7 +88,6 @@ def main() -> int | str | None:
         "--upload-verify-duration",
         type=int,
         nargs="?",
-        default=60,
         help="MangaDot upload verification duration in seconds (default: 60)",
     )
 
@@ -163,9 +158,7 @@ async def initialize_interactive_app(args: Namespace) -> None:
 
             async with (
                 create_browser() as playwright_browser,
-                Browser(
-                    cast(PlaywrightBrowser, playwright_browser)
-                ) as browser,
+                Browser(cast(PlaywrightBrowser, playwright_browser)) as browser,
                 App(config, data, browser) as app,
             ):
                 await app.run()

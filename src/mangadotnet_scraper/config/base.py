@@ -74,3 +74,6 @@ class Config(ABC):
 
     def get_source_config(self, source_id: str) -> Mapping[str, Any]:
         return self.get_config(f"sources:{source_id}", {})
+
+    def set_source_config(self, source_id: str, value: Mapping[str, Any]) -> None:
+        self.set_config(f"sources:{source_id}", value)

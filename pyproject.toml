@@ -31,10 +31,4 @@ dev = [
 ]
 
 [tool.pyrefly]
-project-includes = ["src"]
-search-path = ["src"]
-
 treat-all-caps-as-final = true
-
-[tool.ruff]
-line-length = 79

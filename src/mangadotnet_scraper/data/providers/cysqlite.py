@@ -1,12 +1,56 @@
 from collections.abc import Iterator
 from typing import Final, Literal, override
 
-from peewee import IntegrityError
+from peewee import (
+    AutoField,
+    BooleanField,
+    IntegerField,
+    IntegrityError,
+    JSONField,
+    Model,
+    TextField,
+)
 from playhouse.cysqlite_ext import CySqliteDatabase
 from playhouse.migrate import SchemaMigrator, SqliteMigrator, migrate
 
-from mangadotnet_scraper.data import Data
-from mangadotnet_scraper.data.entities import Source, SourceEntry, TableVersion
+from mangadotnet_scraper.data import Data, SourceEntry, SourceEntryChapter
+
+
+class TableVersionEntity(Model):
+    class Meta:
+        table_name = "db_version"
+
+    table_name = TextField(primary_key=True)
+    version = IntegerField(default=1)
+
+
+class SourceEntity(Model):
+    class Meta:
+        table_name = "source"
+
+    source_id = TextField(primary_key=True)
+    version = IntegerField(default=1)
+
+
+class SourceEntryEntity(Model):
+    class Meta:
+        table_name = "source_entry"
+        indexes = (
+            (("source_id", "manga_id"), True),
+            (("source_id", "link"), True),
+        )
+
+    rowid = AutoField(primary_key=True)
+    source_id = TextField()
+    manga_id = TextField()
+    title = TextField()
+    alt_titles = TextField(null=True)
+    link = TextField()
+    mangabaka_id = IntegerField(null=True)
+    mangadot_id = IntegerField(null=True)
+    manual_mapping_override = BooleanField(default=False)
+    skip_upload = BooleanField(default=False)
+    chapters = JSONField()
 
 
 class CySqliteData(Data):
@@ -14,9 +58,9 @@ class CySqliteData(Data):
 
     _initialized: bool
 
-    def __init__(self, database: str = "data.db") -> None:
+    def __init__(self, database: str | None = "data.db") -> None:
         self.database = CySqliteDatabase(
-            database,
+            database or "data.db",
             pragmas={
                 "journal_mode": "wal",
                 "foreign_keys": 1,
@@ -30,22 +74,30 @@ class CySqliteData(Data):
             return
 
         self.database.connect()
-        self.database.bind([TableVersion, Source, SourceEntry])
+        self.database.bind([TableVersionEntity, SourceEntity, SourceEntryEntity])
 
         with self.database.atomic():
-            self.database.create_tables([TableVersion, Source, SourceEntry])
+            self.database.create_tables(
+                [TableVersionEntity, SourceEntity, SourceEntryEntity]
+            )
 
-            TableVersion.insert_many(
+            TableVersionEntity.insert_many(
                 [
-                    {"table_name": "source", "version": 1},
-                    {"table_name": "source_entry", "version": 1},
+                    {
+                        TableVersionEntity.table_name: "source",
+                        TableVersionEntity.version: 1,
+                    },
+                    {
+                        TableVersionEntity.table_name: "source_entry",
+                        TableVersionEntity.version: 1,
+                    },
                 ]
             ).on_conflict_ignore().execute()
 
         migrator: SqliteMigrator = SchemaMigrator.from_database(self.database)
 
-        module_manga = TableVersion.get_or_none(
-            TableVersion.table_name == "module_manga"
+        module_manga = TableVersionEntity.get_or_none(
+            TableVersionEntity.table_name == "module_manga"
         )
 
         if module_manga is not None:
@@ -85,9 +137,9 @@ class CySqliteData(Data):
                     migrator.drop_table("module_manga"),
                 )
 
-                TableVersion.delete().where(
+                TableVersionEntity.delete().where(
                     # pyrefly: ignore[bad-argument-count]
-                    TableVersion.table_name.in_(
+                    TableVersionEntity.table_name.in_(
                         # pyrefly: ignore[bad-argument-type]
                         ["module", "module_manga", "module_chapter"]
                     )
@@ -106,7 +158,7 @@ class CySqliteData(Data):
     ) -> bool:
         try:
             with self.database.atomic():
-                SourceEntry.create(
+                SourceEntryEntity.create(
                     source_id=source_id,
                     manga_id=manga_id,
                     title=title,
@@ -119,11 +171,30 @@ class CySqliteData(Data):
     @override
     def delete_source_entry(self, id: int) -> None:
         with self.database.atomic():
-            SourceEntry.delete_by_id(id)
+            SourceEntryEntity.delete_by_id(id)
 
     @override
     def get_source_entry(self, rowid: int) -> SourceEntry:
-        return SourceEntry.get_by_id(rowid)
+        entry = SourceEntryEntity.get_by_id(rowid)
+
+        return SourceEntry(
+            rowid=entry.rowid,
+            source_id=entry.source_id,
+            manga_id=entry.manga_id,
+            title=entry.title,
+            alt_titles=entry.alt_titles.splitlines()
+            if entry.alt_titles is not None
+            else [],
+            link=entry.link,
+            mangabaka_id=entry.mangabaka_id,
+            mangadot_id=entry.mangadot_id,
+            manual_mapping_override=entry.manual_mapping_override,
+            skip_upload=entry.skip_upload,
+            chapters=[
+                SourceEntryChapter.from_dict(chapter)
+                for chapter in (entry.chapters or [])
+            ],
+        )
 
     @override
     def get_source_entries(
@@ -133,20 +204,50 @@ class CySqliteData(Data):
     ) -> Iterator[SourceEntry]:
         match order_by:
             case "rowid":
-                _order_by = SourceEntry.rowid
+                _order_by = SourceEntryEntity.rowid
 
             case "title":
-                _order_by = SourceEntry.title
+                _order_by = SourceEntryEntity.title
 
-        return (
-            SourceEntry.select()
-            .where(SourceEntry.source_id == source_id)
+        for entry in (
+            SourceEntryEntity.select()
+            .where(SourceEntryEntity.source_id == source_id)
             .order_by(_order_by)
             .iterator()
-        )
+        ):
+            yield SourceEntry(
+                rowid=entry.rowid,
+                source_id=entry.source_id,
+                manga_id=entry.manga_id,
+                title=entry.title,
+                alt_titles=entry.alt_titles,
+                link=entry.link,
+                mangabaka_id=entry.mangabaka_id,
+                mangadot_id=entry.mangadot_id,
+                manual_mapping_override=entry.manual_mapping_override,
+                skip_upload=entry.skip_upload,
+                chapters=[
+                    SourceEntryChapter.from_dict(chapter)
+                    for chapter in (entry.chapters or [])
+                ],
+            )
 
     @override
     def update_source_entry(self, entry: SourceEntry) -> None:
         with self.database.atomic():
-            if len(entry.dirty_fields) > 0:
-                entry.save(only=entry.dirty_fields)
+            entity = SourceEntryEntity.get_by_id(entry.rowid)
+            entity.source_id = entry.source_id
+            entity.manga_id = entry.manga_id
+            entity.title = entry.title
+            entity.alt_titles = (
+                "\n".join(entry.alt_titles) if len(entry.alt_titles) > 0 else None
+            )
+            entity.link = entry.link
+            entity.mangabaka_id = entry.mangabaka_id
+            entity.mangadot_id = entry.mangadot_id
+            entity.manual_mapping_override = entry.manual_mapping_override
+            entity.skip_upload = entry.skip_upload
+            entity.chapters = [chapter.to_dict() for chapter in entry.chapters]
+
+            if len(entity.dirty_fields) > 0:
+                entity.save(only=entity.dirty_fields)

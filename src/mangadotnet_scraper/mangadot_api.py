@@ -301,9 +301,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                     f"{key} {b64encode(bytes('1' if value else '0', 'utf-8')).decode()}"
                 )
             else:
-                data.append(
-                    f"{key} {b64encode(bytes(f'{value}', 'utf-8')).decode()}"
-                )
+                data.append(f"{key} {b64encode(bytes(f'{value}', 'utf-8')).decode()}")
 
         return ",".join(data)
 
@@ -338,7 +336,7 @@ class MangaDotApi(AbstractAsyncContextManager):
     @retryable_client_method
     async def get_user_profile(self) -> MangaDotProfile:
         async with await self._client.get("/api/profile") as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
@@ -347,15 +345,13 @@ class MangaDotApi(AbstractAsyncContextManager):
             "/api/search",
             {"search": title, "sortBy": "relevance", "limit": 10},
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
     async def get_entry_by_id(self, mangadotnet_id: int) -> MangaDotMangaEntry:
-        async with await self._client.get(
-            f"/api/manga/{mangadotnet_id}"
-        ) as response:
-            response.raise_for_status()
+        async with await self._client.get(f"/api/manga/{mangadotnet_id}") as response:
+            await response.raise_for_status()
             return await response.json()
 
     async def get_id_by_title(self, titles: str | Iterable[str]) -> int | None:
@@ -433,21 +429,15 @@ class MangaDotApi(AbstractAsyncContextManager):
         return common_id
 
     @retryable_client_method
-    async def get_chapters_by_id(
-        self, id: int
-    ) -> Sequence[MangaDotChapterList]:
-        async with await self._client.get(
-            f"/api/manga/{id}/chapters/list"
-        ) as response:
-            response.raise_for_status()
+    async def get_chapters_by_id(self, id: int) -> Sequence[MangaDotChapterList]:
+        async with await self._client.get(f"/api/manga/{id}/chapters/list") as response:
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
     async def get_volumes_by_id(self, id: int) -> Sequence[MangaDotVolumeList]:
-        async with await self._client.get(
-            f"/api/manga/{id}/volumes"
-        ) as response:
-            response.raise_for_status()
+        async with await self._client.get(f"/api/manga/{id}/volumes") as response:
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
@@ -461,7 +451,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                 json: MangaDotFetchMangaBaka = await response.json()
                 return dict_get_recursive(json, "existing", "id")
             else:
-                response.raise_for_status()
+                await response.raise_for_status()
                 return None
 
     @retryable_client_method
@@ -469,7 +459,7 @@ class MangaDotApi(AbstractAsyncContextManager):
         async with await self._client.get(
             "/api/groups/lookup", params={"q": name, "limit": 10}
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     @retryable_client_method
@@ -477,19 +467,11 @@ class MangaDotApi(AbstractAsyncContextManager):
         async with await self._client.options(
             "/api/tus", headers={"Origin": self._BASE_URL}
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return MangaDotTusCapabilities(
-                response.headers.get("Tus-Version", self._TUS_VERSION).split(
-                    ","
-                ),
-                int(
-                    response.headers.get(
-                        "Tus-Max-Size", self._TUS_MAX_UPLOAD_SIZE
-                    )
-                ),
-                response.headers.get(
-                    "Tus-Extension", "creation,expiration"
-                ).split(","),
+                response.headers.get("Tus-Version", self._TUS_VERSION).split(","),
+                int(response.headers.get("Tus-Max-Size", self._TUS_MAX_UPLOAD_SIZE)),
+                response.headers.get("Tus-Extension", "creation,expiration").split(","),
             )
 
     @retryable_client_method
@@ -505,7 +487,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                 "Upload-Metadata": self._parse_metadata(metadata.to_dict()),
             },
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return response.headers.get("Location", "")
 
     @retryable_client_method
@@ -513,7 +495,7 @@ class MangaDotApi(AbstractAsyncContextManager):
         async with await self._client.head(
             location, headers={"Tus-Resumable": self._TUS_VERSION}
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return int(response.headers.get("Upload-Offset", 0))
 
     async def upload_file(
@@ -554,7 +536,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                     },
                     data=data,
                 ) as response:
-                    response.raise_for_status()
+                    await response.raise_for_status()
 
                     offset = int(response.headers.get("Upload-Offset", 0))
                     progress(offset)
@@ -580,9 +562,7 @@ class MangaDotApi(AbstractAsyncContextManager):
         return True
 
     @retryable_client_method
-    async def get_uploaded_manga(
-        self, mangadot_id: int
-    ) -> MangaDotUploadedMangaList:
+    async def get_uploaded_manga(self, mangadot_id: int) -> MangaDotUploadedMangaList:
         async with await self._client.get(
             "/api/uploads/mine",
             params={
@@ -592,7 +572,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                 "sort": "date_desc",
             },
         ) as response:
-            response.raise_for_status()
+            await response.raise_for_status()
             return await response.json()
 
     async def create_from_mangabaka(self, mangabaka_id: int) -> int | None:
@@ -603,7 +583,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                 json={"url": f"https://mangabaka.org/manga/{id}"},
                 headers={"Origin": self._BASE_URL},
             ) as response:
-                response.raise_for_status()
+                await response.raise_for_status()
                 return await response.json()
 
         mb_json = await fetch_mangabaka(mangabaka_id)
@@ -632,7 +612,7 @@ class MangaDotApi(AbstractAsyncContextManager):
                 data=form_data,
                 headers={"Origin": self._BASE_URL},
             ) as response:
-                response.raise_for_status()
+                await response.raise_for_status()
                 return await response.json()
 
         entry = await create_entry(dict_get_recursive(mb_json, "data"))

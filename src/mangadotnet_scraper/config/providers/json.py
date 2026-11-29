@@ -5,13 +5,15 @@ from typing import Any, Final, override
 
 from mangadotnet_scraper.config.base import Config
 
+logger = logging.getLogger(__name__)
+
 
 class JsonConfig(Config):
     _config_file: Final[str]
     _data: dict[str, Any]
 
-    def __init__(self, file: str = "config.json") -> None:
-        self._config_file = file if file is not None else "config.json"
+    def __init__(self, file: str | None = "config.json") -> None:
+        self._config_file = file or "config.json"
         self._data = {}
 
     @override
@@ -20,9 +22,7 @@ class JsonConfig(Config):
             with open(self._config_file, "rt") as file:
                 self._data = json.load(file)
         except OSError:
-            logging.getLogger(__name__).exception(
-                "Config file cannot be read due to an error."
-            )
+            logger.exception("Config file cannot be read due to an error.")
             self._data = {}
 
     @override
@@ -31,9 +31,7 @@ class JsonConfig(Config):
             with open(self._config_file, "wt") as file:
                 json.dump(self._data, file, indent=4)
         except OSError:
-            logging.getLogger(__name__).exception(
-                "Config file cannot be written due to an error."
-            )
+            logger.exception("Config file cannot be written due to an error.")
 
     @override
     def get_config(self, key: str, default: Any = None) -> Any:
