@@ -1,8 +1,8 @@
 from mangadotnet_scraper.sources import SourceProvider
-from mangadotnet_scraper.sources.templates.iken import IkenTemplate
+from mangadotnet_scraper.sources.templates import RenascansTemplate
 
 
-class KenScansSourceProvider(IkenTemplate):
+class KenScansSourceProvider(RenascansTemplate):
     def __init__(self, **kwargs) -> None:
         super().__init__(
             group_name="Kenscans",
@@ -11,7 +11,7 @@ class KenScansSourceProvider(IkenTemplate):
             version=1,
             languages=["en"],
             base_url="https://kencomics.com",
-            base_api_url="https://api.kencomics.com",
+            headers={"Sec-Fetch-Site": "same-origin"},
             **kwargs,
         )
 
