@@ -118,7 +118,7 @@ class HttpResponseError(Exception):
         return json.loads(body) if body is not None else None
 
     def __str__(self) -> str:
-        return f"{self.status}, message={self.message!r}, url={self.request.url!r}"
+        return f"{self.status}, message={self.message!r}, url={self.request.url!r}, request={self.request!r}"
 
     def __repr__(self) -> str:
         args = f"{self.request!r}"
