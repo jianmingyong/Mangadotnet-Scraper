@@ -893,9 +893,7 @@ class App(AbstractAsyncContextManager):
                                 ".0"
                             )
                         ):
-                            chapter.override_title = (
-                                f"Chapter {selection} ({chapter.chapter_number})"
-                            )
+                            chapter.override_title = f"Chapter {selection} ({str(chapter.chapter_number).removesuffix('.0')})"
 
                         chapter.override_chapter_number = selection
 
