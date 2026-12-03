@@ -893,7 +893,9 @@ class App(AbstractAsyncContextManager):
                                 ".0"
                             )
                         ):
-                            chapter.override_title = f"Chapter {selection}"
+                            chapter.override_title = (
+                                f"Chapter {selection} ({chapter.chapter_number})"
+                            )
 
                         chapter.override_chapter_number = selection
 
