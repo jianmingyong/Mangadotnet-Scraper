@@ -395,24 +395,27 @@ class App(AbstractAsyncContextManager):
                                 )
 
                             if entry.mangadot_id is None:
-                                entry.mangadot_id = (
-                                    await self.mangadot_api.get_id_by_title(
-                                        [manga.title, *manga.alt_titles]
+                                if entry.mangabaka_id is not None:
+                                    entry.mangadot_id = await self.mangadot_api.get_id_from_mangabaka_id(
+                                        entry.mangabaka_id
                                     )
-                                )
+
+                                if entry.mangadot_id is None:
+                                    entry.mangadot_id = (
+                                        await self.mangadot_api.get_id_by_title(
+                                            [manga.title, *manga.alt_titles]
+                                        )
+                                    )
 
                                 if (
                                     entry.mangadot_id is None
                                     and entry.mangabaka_id is not None
                                 ):
-                                    entry.mangadot_id = await self.mangadot_api.get_id_from_mangabaka_id(
-                                        entry.mangabaka_id
-                                    )
-
-                                    if entry.mangadot_id is None:
-                                        entry.mangadot_id = await self.mangadot_api.create_from_mangabaka(
+                                    entry.mangadot_id = (
+                                        await self.mangadot_api.create_from_mangabaka(
                                             entry.mangabaka_id
                                         )
+                                    )
 
                         # Mapping Done, Check chapters now.
                         await self.update_chapters(entry, manga.chapters)
