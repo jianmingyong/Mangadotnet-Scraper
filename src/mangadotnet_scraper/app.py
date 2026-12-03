@@ -867,7 +867,9 @@ class App(AbstractAsyncContextManager):
                                 ".0"
                             )
                         ):
-                            chapter.override_title = f"Volume {selection}"
+                            chapter.override_title = (
+                                f"Volume {str(selection).removesuffix('.0')}"
+                            )
 
                         chapter.override_volume_number = selection
 
@@ -893,7 +895,7 @@ class App(AbstractAsyncContextManager):
                                 ".0"
                             )
                         ):
-                            chapter.override_title = f"Chapter {selection} ({str(chapter.chapter_number).removesuffix('.0')})"
+                            chapter.override_title = f"Chapter {str(selection).removesuffix('.0')} ({str(chapter.chapter_number).removesuffix('.0')})"
 
                         chapter.override_chapter_number = selection
 
