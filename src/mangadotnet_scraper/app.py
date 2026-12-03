@@ -856,9 +856,12 @@ class App(AbstractAsyncContextManager):
                             validate=is_numeric,
                         ).ask_async()
 
+                        if selection is None:
+                            continue
+
                         selection = float(selection)
 
-                        if selection is None or selection < 0:
+                        if selection < 0:
                             continue
 
                         if (
@@ -884,9 +887,12 @@ class App(AbstractAsyncContextManager):
                             validate=is_numeric,
                         ).ask_async()
 
+                        if selection is None:
+                            continue
+
                         selection = float(selection)
 
-                        if selection is None or selection < 0:
+                        if selection < 0:
                             continue
 
                         if (
@@ -894,6 +900,8 @@ class App(AbstractAsyncContextManager):
                             == f"Chapter {chapter.override_chapter_number or chapter.chapter_number}".removesuffix(
                                 ".0"
                             )
+                            or (chapter.override_title or chapter.title)
+                            == f"Chapter {str(chapter.override_chapter_number or chapter.chapter_number).removesuffix('.0')} ({str(chapter.chapter_number).removesuffix('.0')})"
                         ):
                             chapter.override_title = f"Chapter {str(selection).removesuffix('.0')} ({str(chapter.chapter_number).removesuffix('.0')})"
 
