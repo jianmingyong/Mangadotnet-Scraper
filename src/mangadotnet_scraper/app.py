@@ -786,7 +786,7 @@ class App(AbstractAsyncContextManager):
             while True:
                 choices = [
                     Choice(
-                        f"[{chapter.language}] Vol. {chapter.volume_number or 0} Ch. {chapter.chapter_number or 0} {chapter.title} [{chapter.group}] [Skipped: {chapter.skip_upload}]",
+                        f"[{chapter.override_language or chapter.language}] Vol. {chapter.override_volume_number or chapter.volume_number or 0} Ch. {chapter.override_chapter_number or chapter.chapter_number or 0} {chapter.override_title or chapter.title} [{chapter.override_group or chapter.group}] [Skipped: {chapter.skip_upload}] [Modified: {bool(chapter.override_language or chapter.override_group or chapter.override_type or chapter.override_volume_number or chapter.override_chapter_number or chapter.override_title)}]",
                         chapter,
                     )
                     for chapter in chapters
