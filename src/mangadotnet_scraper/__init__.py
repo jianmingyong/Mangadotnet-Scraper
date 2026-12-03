@@ -1,21 +1,16 @@
 import asyncio
 import logging
-import sys
 from argparse import ArgumentParser, Namespace
 from typing import cast
 
 from playwright.async_api import Browser as PlaywrightBrowser
 from rich import get_console
 
+from mangadotnet_scraper.app import App
 from mangadotnet_scraper.camoufox_utils import Browser, create_browser
 from mangadotnet_scraper.config.providers import JsonConfig
 from mangadotnet_scraper.data.providers import CySqliteData
 from mangadotnet_scraper.utilities import debugger_is_active
-
-if sys.platform == "linux":
-    import uvloop
-
-from mangadotnet_scraper.app import App
 
 logger = logging.getLogger("mangadotnet_scraper")
 
@@ -105,10 +100,7 @@ def main() -> int | str | None:
 
     try:
         if args.interactive:
-            if sys.platform == "linux":
-                uvloop.run(initialize_interactive_app(args))
-            else:
-                asyncio.run(initialize_interactive_app(args))
+            asyncio.run(initialize_interactive_app(args))
     except Exception as error:
         logger.exception("Unhandled exception caught")
         print(error)

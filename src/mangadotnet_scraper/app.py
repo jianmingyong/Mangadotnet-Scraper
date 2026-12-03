@@ -4,7 +4,6 @@ from asyncio import Semaphore, TaskGroup, sleep
 from collections.abc import MutableMapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from io import BytesIO
-from operator import attrgetter
 from time import monotonic
 from typing import (
     Final,
@@ -1777,8 +1776,11 @@ class App(AbstractAsyncContextManager):
                 new_chapters.append(new_chapter)
 
         new_chapters.sort(
-            key=attrgetter(
-                "language", "group", "type", "volume_number", "chapter_number"
+            key=lambda x: (
+                x.override_language or x.language,
+                x.override_group or x.group,
+                x.override_volume_number or x.volume_number or 0,
+                x.override_chapter_number or x.chapter_number or 0,
             )
         )
 
