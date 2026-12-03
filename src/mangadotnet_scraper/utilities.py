@@ -57,9 +57,7 @@ def normalize_url(url: str | URL, base_url: str | URL) -> str:
         return str(base_url.join(url))
 
 
-def dict_get_recursive(
-    obj: Mapping[str, Any], *keys: str, default: Any = None
-) -> Any:
+def dict_get_recursive(obj: Mapping[str, Any], *keys: str, default: Any = None) -> Any:
     if not isinstance(obj, Mapping):
         return default
 
