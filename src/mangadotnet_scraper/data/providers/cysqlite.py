@@ -50,7 +50,7 @@ class SourceEntryEntity(Model):
     mangadot_id = IntegerField(null=True)
     manual_mapping_override = BooleanField(default=False)
     skip_upload = BooleanField(default=False)
-    chapters = JSONField()
+    chapters = JSONField(default=lambda: [])
 
 
 class CySqliteData(Data):
