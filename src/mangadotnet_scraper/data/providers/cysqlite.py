@@ -16,6 +16,10 @@ from playhouse.migrate import SchemaMigrator, SqliteMigrator, migrate
 from mangadotnet_scraper.data import Data, SourceEntry, SourceEntryChapter
 
 
+def _default_list() -> list:
+    return []
+
+
 class TableVersionEntity(Model):
     class Meta:
         table_name = "db_version"
@@ -50,7 +54,7 @@ class SourceEntryEntity(Model):
     mangadot_id = IntegerField(null=True)
     manual_mapping_override = BooleanField(default=False)
     skip_upload = BooleanField(default=False)
-    chapters = JSONField(default=lambda: [])
+    chapters = JSONField(default=_default_list)
 
 
 class CySqliteData(Data):
@@ -189,8 +193,7 @@ class CySqliteData(Data):
             manual_mapping_override=entry.manual_mapping_override,
             skip_upload=entry.skip_upload,
             chapters=[
-                SourceEntryChapter.from_dict(chapter)
-                for chapter in (entry.chapters or [])
+                SourceEntryChapter.from_dict(chapter) for chapter in entry.chapters
             ],
         )
 
@@ -227,8 +230,7 @@ class CySqliteData(Data):
                 manual_mapping_override=entry.manual_mapping_override,
                 skip_upload=entry.skip_upload,
                 chapters=[
-                    SourceEntryChapter.from_dict(chapter)
-                    for chapter in (entry.chapters or [])
+                    SourceEntryChapter.from_dict(chapter) for chapter in entry.chapters
                 ],
             )
 
