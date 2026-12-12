@@ -1,8 +1,8 @@
 from mangadotnet_scraper.sources import SourceProvider
-from mangadotnet_scraper.sources.templates.iken import IkenTemplate
+from mangadotnet_scraper.sources.templates import EzManhwaTemplate
 
 
-class MagusMangaSourceProvider(IkenTemplate):
+class MagusMangaSourceProvider(EzManhwaTemplate):
     def __init__(self, **kwargs) -> None:
         super().__init__(
             group_name="MagusManga",
