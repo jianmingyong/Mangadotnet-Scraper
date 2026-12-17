@@ -148,6 +148,12 @@ class Data(AbstractContextManager):
         pass
 
     @abstractmethod
+    def has_source_entry(self, source_id: str, manga_id: str, link: str) -> bool:
+        """
+        Find if the manga series exists in source_id.
+        """
+
+    @abstractmethod
     def add_source_entry(
         self, source_id: str, manga_id: str, title: str, link: str
     ) -> bool:

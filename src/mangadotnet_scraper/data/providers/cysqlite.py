@@ -157,6 +157,22 @@ class CySqliteData(Data):
             self.database.close()
 
     @override
+    def has_source_entry(self, source_id: str, manga_id: str, link: str) -> bool:
+        return bool(
+            SourceEntryEntity.select()
+            .where(
+                # pyrefly: ignore[unsupported-operation]
+                (SourceEntryEntity.source_id == source_id)
+                & (
+                    # pyrefly: ignore[unsupported-operation]
+                    (SourceEntryEntity.manga_id == manga_id)
+                    | (SourceEntryEntity.link == link)
+                )
+            )
+            .count()
+        )
+
+    @override
     def add_source_entry(
         self, source_id: str, manga_id: str, title: str, link: str
     ) -> bool:

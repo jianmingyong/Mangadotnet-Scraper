@@ -303,23 +303,28 @@ class App(AbstractAsyncContextManager):
                         current_progress_task, entry=manga.title, visible=True
                     )
 
-                    result = self.data.add_source_entry(
-                        source.source_id, manga.id, manga.title, manga.link
+                    has_dupes = self.data.has_source_entry(
+                        source.source_id, manga.id, manga.link
                     )
 
-                    if result:
-                        new_entries += 1
-                        logging.getLogger(__name__).info(
-                            '[%s] Added: "%s" into source entry.',
-                            source.source_id,
-                            manga.title,
+                    if not has_dupes:
+                        result = self.data.add_source_entry(
+                            source.source_id, manga.id, manga.title, manga.link
                         )
-                    else:
-                        logging.getLogger(__name__).info(
-                            '[%s] Skipped: "%s" due to conflicting entry in the source entry.',
-                            source.source_id,
-                            manga.title,
-                        )
+
+                        if result:
+                            new_entries += 1
+                            logging.getLogger(__name__).info(
+                                '[%s] Added: "%s" into source entry.',
+                                source.source_id,
+                                manga.title,
+                            )
+                        else:
+                            logging.getLogger(__name__).info(
+                                '[%s] Skipped: "%s" due to conflicting entry in the source entry.',
+                                source.source_id,
+                                manga.title,
+                            )
 
                 get_console().print(
                     f"Done fetching {source.name} Listing. Total Entries: {count} New Entries: {new_entries}",
@@ -497,7 +502,7 @@ class App(AbstractAsyncContextManager):
                 ]
 
                 selection = await questionary.select(
-                    f"{source.name} - {len(entries)} Titles | Select title to edit:",
+                    f"{source.name} - {len(entries)} Titles | {sum(1 if x.mangadot_id is not None else 0 for x in entries)} Titles Mapped | Select title to edit:",
                     choices=[
                         *choices,
                         Choice("Back", -1),

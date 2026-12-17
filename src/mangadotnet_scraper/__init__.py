@@ -94,7 +94,9 @@ def main() -> int | str | None:
         encoding="utf-8",
     )
 
-    logging.getLogger("peewee").setLevel(logging.INFO)
+    logging.getLogger("peewee").setLevel(
+        logging.DEBUG if debugger_is_active() else logging.INFO
+    )
 
     args = parser.parse_args()
 
