@@ -22,7 +22,7 @@ class SpringToonsSourceProvider(BaseSourceProvider):
         super().__init__(
             source_id="en.spring_toons",
             name="Spring Toons",
-            version=1,
+            version=2,
             languages=["en"],
             base_url="https://springtoons.org",
             **kwargs,
@@ -31,16 +31,13 @@ class SpringToonsSourceProvider(BaseSourceProvider):
     def search_script(self, tag: Tag) -> bool:
         return (
             tag.name == "script"
-            and tag.find_parent("div", attrs={"style": "display: contents"})
-            is not None
+            and tag.find_parent("div", attrs={"style": "display: contents"}) is not None
         )
 
     def search_alt_titles(self, tag: Tag) -> bool:
         return (
             tag.name == "p"
-            and tag.find_parent(
-                "div", attrs={"class": "series-alternative-titles"}
-            )
+            and tag.find_parent("div", attrs={"class": "series-alternative-titles"})
             is not None
         )
 
@@ -108,14 +105,10 @@ class SpringToonsSourceProvider(BaseSourceProvider):
         if need_details:
             title_element = soup.find("h1")
             new_manga.title = (
-                title_element.get_text(strip=True)
-                if title_element
-                else new_manga.title
+                title_element.get_text(strip=True) if title_element else new_manga.title
             )
 
-            alt_titles_data = re.search(
-                r"alternativeTitles:(\[.*?\]),", script.text
-            )
+            alt_titles_data = re.search(r"alternativeTitles:(\[.*?\]),", script.text)
 
             if alt_titles_data is not None:
                 context = await self.browser.get_shared_context()
@@ -126,9 +119,7 @@ class SpringToonsSourceProvider(BaseSourceProvider):
                     )
 
                     new_manga.alt_titles = (
-                        alt_titles_json
-                        if alt_titles_json
-                        else new_manga.alt_titles
+                        alt_titles_json if alt_titles_json else new_manga.alt_titles
                     )
 
         if need_chapters:
@@ -182,9 +173,7 @@ class SpringToonsSourceProvider(BaseSourceProvider):
         return new_manga
 
     @override
-    async def _on_get_page_list(
-        self, manga: Manga, chapter: Chapter
-    ) -> Sequence[Page]:
+    async def _on_get_page_list(self, manga: Manga, chapter: Chapter) -> Sequence[Page]:
         html = await self.get_html(chapter.link)
         soup = BeautifulSoup(html, "html.parser")
 
@@ -200,9 +189,7 @@ class SpringToonsSourceProvider(BaseSourceProvider):
             context = await self.browser.get_shared_context()
 
             async with await context.new_page() as browser_page:
-                page_json = await browser_page.evaluate(
-                    f"() => {page_data[1]}"
-                )
+                page_json = await browser_page.evaluate(f"() => {page_data[1]}")
 
                 for page in page_json:
                     index = dict_get_recursive(page, "index")
@@ -217,9 +204,7 @@ class SpringToonsSourceProvider(BaseSourceProvider):
 
     @override
     def _on_get_image_request(self, page: Page) -> ImageRequest:
-        return ImageRequest(
-            page.link, headers={"Referer": f"{self.base_url}/"}
-        )
+        return ImageRequest(page.link, headers={"Referer": f"{self.base_url}/"})
 
 
 SourceProvider.register_source(SpringToonsSourceProvider)
