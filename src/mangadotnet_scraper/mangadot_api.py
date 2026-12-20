@@ -588,11 +588,33 @@ class MangaDotApi(AbstractAsyncContextManager):
 
         mb_json = await fetch_mangabaka(mangabaka_id)
 
+        parse_able_keys = [
+            "title",
+            "description",
+            "status",
+            "country_of_origin",
+            "genres",
+            "alt_titles",
+            "authors",
+            "artists",
+            "anilist_id",
+            "mangaupdates_id",
+            "mangabaka_id",
+            "cover_url",
+            "banner_url",
+            "source_url",
+            "cover_file",
+            "banner_file",
+        ]
+
         def parse_json(data: MangaDotFetchMangaBakaData) -> dict[str, str]:
             result = {}
 
             for key, value in data.items():
                 if value is None:
+                    continue
+
+                if key not in parse_able_keys:
                     continue
 
                 if isinstance(value, str):
