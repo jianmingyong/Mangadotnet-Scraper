@@ -8,7 +8,7 @@ class HijalaScansSourceProvider(IkenTemplate):
         **kwargs,
     ) -> None:
         super().__init__(
-            group_name="Hijala Translations",
+            group_name="Hijala Translations [Dead]",
             source_id="en.hijala_scans",
             name="Hijala Scans",
             version=1,
