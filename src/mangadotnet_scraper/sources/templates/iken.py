@@ -1,5 +1,8 @@
+import re
 from collections.abc import AsyncGenerator, Sequence
-from typing import Final, ReadOnly, TypedDict, Unpack, override
+from typing import Final, ReadOnly, TypedDict, Unpack, cast, override
+
+from bs4 import BeautifulSoup, Tag
 
 from mangadotnet_scraper.sources import BaseSourceProvider
 from mangadotnet_scraper.sources.base import (
@@ -72,15 +75,18 @@ class ChapterResponseObjectImages(TypedDict):
 
 class IkenTemplate(BaseSourceProvider):
     group_name: Final[str]
+    use_html_for_chapter: Final[bool]
 
     def __init__(
         self,
         group_name: str,
+        use_html_for_chapter: bool = False,
         **kwargs: Unpack[SourceInfo],
     ) -> None:
         super().__init__(**kwargs)
 
         self.group_name = group_name
+        self.use_html_for_chapter = use_html_for_chapter
 
     @override
     async def _on_initialize(self) -> None:
@@ -167,18 +173,12 @@ class IkenTemplate(BaseSourceProvider):
                 if dict_get_recursive(chapter, "price", default=0) > 0:
                     continue
 
-                chapter_title: str | None = dict_get_recursive(
-                    chapter, "title"
-                )
+                chapter_title: str | None = dict_get_recursive(chapter, "title")
                 number: float | None = dict_get_recursive(chapter, "number")
                 chapter_slug: str | None = dict_get_recursive(chapter, "slug")
                 chapter_id: int | None = dict_get_recursive(chapter, "id")
 
-                if (
-                    number is None
-                    or chapter_slug is None
-                    or chapter_id is None
-                ):
+                if number is None or chapter_slug is None or chapter_id is None:
                     continue
 
                 chapters.append(
@@ -199,22 +199,48 @@ class IkenTemplate(BaseSourceProvider):
         return new_manga
 
     @override
-    async def _on_get_page_list(
-        self, manga: Manga, chapter: Chapter
-    ) -> Sequence[Page]:
+    async def _on_get_page_list(self, manga: Manga, chapter: Chapter) -> Sequence[Page]:
         manga_pages = []
-        pages: ChapterResponse = await self.get_json(
-            "/api/chapter", params={"chapterId": chapter.id}
-        )
 
-        for page in dict_get_recursive(pages, "chapter", "images", default=[]):
-            order: int | None = dict_get_recursive(page, "order")
-            url: str | None = dict_get_recursive(page, "url")
+        if not self.use_html_for_chapter:
+            pages: ChapterResponse = await self.get_json(
+                "/api/chapter", params={"chapterId": chapter.id}
+            )
 
-            if order is None or url is None:
-                continue
+            for page in dict_get_recursive(pages, "chapter", "images", default=[]):
+                order: int | None = dict_get_recursive(page, "order")
+                url: str | None = dict_get_recursive(page, "url")
 
-            manga_pages.append(Page(page=order, link=url))
+                if order is None or url is None:
+                    continue
+
+                manga_pages.append(Page(page=order, link=url))
+        else:
+            html = await self.get_html(chapter.link)
+            soup = BeautifulSoup(html, "html.parser")
+
+            def search_image(tag: Tag) -> bool:
+                return (
+                    tag.name == "img"
+                    and tag.find_parent(
+                        "div", attrs={"class": re.compile("comic-images-wrapper")}
+                    )
+                    is not None
+                )
+
+            images = soup.find_all(search_image)
+
+            for image_tag in images:
+                if not image_tag.has_attr("src"):
+                    continue
+
+                index: str | None = cast(str | None, image_tag.get("data-reader-index"))
+                url: str | None = cast(str | None, image_tag.get("src"))
+
+                if index is None or url is None:
+                    continue
+
+                manga_pages.append(Page(page=int(index), link=url))
 
         return manga_pages
 

@@ -6,6 +6,7 @@ class VortexScansSourceProvider(IkenTemplate):
     def __init__(self, **kwargs) -> None:
         super().__init__(
             group_name="Vortex Scans",
+            use_html_for_chapter=True,
             source_id="en.vortex_scans",
             name="Vortex Scans",
             version=1,
